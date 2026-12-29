@@ -1,0 +1,3 @@
+-keep class com.flightdecker.app.data.** { *; }
+-keep class com.flightdecker.app.alarm.** { *; }
+-keep class com.flightdecker.app.network.** { *; }

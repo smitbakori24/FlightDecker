@@ -1,0 +1,879 @@
+package com.flightdecker.app.ui
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AirplanemodeActive
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
+import com.flightdecker.app.FlightDeckerApp
+import com.flightdecker.app.alarm.FlightAlarmScheduler
+import com.flightdecker.app.data.Flight
+import com.flightdecker.app.data.FlightApiProvider
+import com.flightdecker.app.data.FlightDatabase
+import com.flightdecker.app.data.FlightPreferences
+import com.flightdecker.app.network.FlightLookupResult
+import com.flightdecker.app.network.FlightStatusClient
+import com.flightdecker.app.ui.components.FlightCard
+import com.flightdecker.app.ui.components.FlightDetailSheet
+import com.flightdecker.app.ui.components.FlightEditorSheet
+import com.flightdecker.app.ui.theme.FlightDeckerTheme
+import com.flightdecker.app.ui.theme.StatusAmber
+import com.flightdecker.app.ui.theme.StatusGreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val app = application as FlightDeckerApp
+        setContent {
+            FlightDeckerTheme {
+                FlightDeckerRoot(
+                    database = app.database,
+                    preferences = app.preferences
+                )
+            }
+        }
+    }
+}
+
+private enum class DeckTab(val label: String) {
+    BOARD("Flights"),
+    SEARCH("Live Search"),
+    SETTINGS("Settings")
+}
+
+@Composable
+private fun FlightDeckerRoot(
+    database: FlightDatabase,
+    preferences: FlightPreferences
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val allFlights by database.flights.collectAsState()
+
+    var currentTab by remember { mutableIntStateOf(0) }
+    var boardSubTab by remember { mutableIntStateOf(0) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    var use24HourClock by remember { mutableStateOf(preferences.use24HourClock) }
+    var apiProvider by remember { mutableStateOf(preferences.apiProvider) }
+    var apiKey by remember { mutableStateOf(preferences.apiKey) }
+
+    var selectedFlight by remember { mutableStateOf<Flight?>(null) }
+    var isRefreshingDetail by remember { mutableStateOf(false) }
+    var showEditor by remember { mutableStateOf(false) }
+    var editingFlight by remember { mutableStateOf<Flight?>(null) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+
+    val notifLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {}
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val upcoming = remember(allFlights, nowMillis) {
+        allFlights.filter { it.isUpcoming(nowMillis) }.sortedBy { it.effectiveDepartureMillis }
+    }
+    val past = remember(allFlights, nowMillis) {
+        allFlights.filterNot { it.isUpcoming(nowMillis) }.sortedByDescending { it.effectiveDepartureMillis }
+    }
+    val hasSamples = remember(allFlights) { allFlights.any { it.isSample } }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                NavigationBarItem(
+                    selected = currentTab == 0,
+                    onClick = { currentTab = 0 },
+                    icon = { Icon(Icons.Rounded.AirplanemodeActive, contentDescription = null) },
+                    label = { Text(DeckTab.BOARD.label) }
+                )
+                NavigationBarItem(
+                    selected = currentTab == 1,
+                    onClick = { currentTab = 1 },
+                    icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    label = { Text(DeckTab.SEARCH.label) }
+                )
+                NavigationBarItem(
+                    selected = currentTab == 2,
+                    onClick = { currentTab = 2 },
+                    icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+                    label = { Text(DeckTab.SETTINGS.label) }
+                )
+            }
+        },
+        floatingActionButton = {
+            if (currentTab == 0) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        editingFlight = null
+                        showEditor = true
+                    },
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text("Add Flight", fontWeight = FontWeight.SemiBold) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (currentTab) {
+                0 -> FlightBoardScreen(
+                    upcoming = upcoming,
+                    past = past,
+                    selectedSubTab = boardSubTab,
+                    onSelectSubTab = { boardSubTab = it },
+                    nowMillis = nowMillis,
+                    use24HourClock = use24HourClock,
+                    hasSamples = hasSamples,
+                    onClearSamples = {
+                        allFlights.filter { it.isSample }.forEach { FlightAlarmScheduler.cancelForFlight(context, it.id) }
+                        database.deleteSampleFlights()
+                        scope.launch { snackbarHostState.showSnackbar("Removed demo flights") }
+                    },
+                    onFlightClick = { selectedFlight = it },
+                    onAddFlightClick = {
+                        editingFlight = null
+                        showEditor = true
+                    }
+                )
+
+                1 -> LiveSearchScreen(
+                    provider = apiProvider,
+                    apiKey = apiKey,
+                    nowMillis = nowMillis,
+                    use24HourClock = use24HourClock,
+                    onOpenSettings = { currentTab = 2 },
+                    onSaveFlight = { flight ->
+                        val saved = database.insert(flight)
+                        FlightAlarmScheduler.scheduleForFlight(context, saved)
+                        currentTab = 0
+                        boardSubTab = 0
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Saved ${saved.flightNumber} (${saved.originCode} → ${saved.destCode}) & scheduled alerts")
+                        }
+                    }
+                )
+
+                2 -> SettingsScreen(
+                    apiProvider = apiProvider,
+                    apiKey = apiKey,
+                    use24HourClock = use24HourClock,
+                    preferences = preferences,
+                    onProviderChange = {
+                        apiProvider = it
+                        preferences.apiProvider = it
+                    },
+                    onApiKeyChange = {
+                        apiKey = it
+                        preferences.apiKey = it
+                    },
+                    onClockFormatChange = {
+                        use24HourClock = it
+                        preferences.use24HourClock = it
+                    },
+                    onSendTestAlert = {
+                        FlightAlarmScheduler.scheduleTestAlert(context, delaySeconds = 5)
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                "Test flight alert will fire in 5 seconds!",
+                                duration = SnackbarDuration.Short
+                            )
+                        }
+                    },
+                    onReloadSamples = {
+                        Flight.sampleFlights().forEach { s ->
+                            val saved = database.insert(s)
+                            FlightAlarmScheduler.scheduleForFlight(context, saved)
+                        }
+                        currentTab = 0
+                        scope.launch { snackbarHostState.showSnackbar("Added sample flights to your board") }
+                    },
+                    onRequestNotifications = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    selectedFlight?.let { flight ->
+        FlightDetailSheet(
+            flight = flight,
+            nowMillis = nowMillis,
+            use24HourClock = use24HourClock,
+            isRefreshing = isRefreshingDetail,
+            onRefreshLive = {
+                if (apiKey.isBlank()) {
+                    selectedFlight = null
+                    currentTab = 2
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Add a free AirLabs or Aviationstack API key in Settings for live updates.")
+                    }
+                } else {
+                    isRefreshingDetail = true
+                    scope.launch {
+                        when (val res = FlightStatusClient.lookupFlight(flight.flightNumber, apiProvider, apiKey)) {
+                            is FlightLookupResult.Success -> {
+                                val merged = flight.copy(
+                                    departureTimeMillis = res.flight.departureTimeMillis,
+                                    departureDelayMinutes = res.flight.departureDelayMinutes,
+                                    arrivalTimeMillis = res.flight.arrivalTimeMillis,
+                                    arrivalDelayMinutes = res.flight.arrivalDelayMinutes,
+                                    terminalDep = res.flight.terminalDep.ifBlank { flight.terminalDep },
+                                    gateDep = res.flight.gateDep.ifBlank { flight.gateDep },
+                                    terminalArr = res.flight.terminalArr.ifBlank { flight.terminalArr },
+                                    gateArr = res.flight.gateArr.ifBlank { flight.gateArr },
+                                    baggageBelt = res.flight.baggageBelt.ifBlank { flight.baggageBelt },
+                                    status = res.flight.status
+                                )
+                                val updated = database.update(merged)
+                                FlightAlarmScheduler.scheduleForFlight(context, updated)
+                                selectedFlight = updated
+                                snackbarHostState.showSnackbar("Updated live status for ${updated.flightNumber}")
+                            }
+                            is FlightLookupResult.NotFound ->
+                                snackbarHostState.showSnackbar("No live record found for ${res.query}")
+                            is FlightLookupResult.MissingApiKey ->
+                                snackbarHostState.showSnackbar("Add an API key in Settings first.")
+                            is FlightLookupResult.Error ->
+                                snackbarHostState.showSnackbar(res.message)
+                        }
+                        isRefreshingDetail = false
+                    }
+                }
+            },
+            onToggleAlert = { c24, l3, b45 ->
+                val updated = database.update(
+                    flight.copy(
+                        remindCheckIn24h = c24,
+                        remindLeave3h = l3,
+                        remindBoarding45m = b45
+                    )
+                )
+                FlightAlarmScheduler.scheduleForFlight(context, updated)
+                selectedFlight = updated
+            },
+            onEdit = {
+                editingFlight = flight
+                selectedFlight = null
+                showEditor = true
+            },
+            onDelete = {
+                FlightAlarmScheduler.cancelForFlight(context, flight.id)
+                database.delete(flight.id)
+                selectedFlight = null
+                scope.launch { snackbarHostState.showSnackbar("Removed ${flight.flightNumber}") }
+            },
+            onDismiss = { selectedFlight = null }
+        )
+    }
+
+    if (showEditor) {
+        FlightEditorSheet(
+            editingFlight = editingFlight,
+            onDismiss = {
+                showEditor = false
+                editingFlight = null
+            },
+            onSave = { flight ->
+                val saved = if (flight.id == 0L) database.insert(flight) else database.update(flight)
+                FlightAlarmScheduler.scheduleForFlight(context, saved)
+                showEditor = false
+                editingFlight = null
+                boardSubTab = 0
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        "Saved ${saved.flightNumber} (${saved.originCode} → ${saved.destCode})"
+                    )
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FlightBoardScreen(
+    upcoming: List<Flight>,
+    past: List<Flight>,
+    selectedSubTab: Int,
+    onSelectSubTab: (Int) -> Unit,
+    nowMillis: Long,
+    use24HourClock: Boolean,
+    hasSamples: Boolean,
+    onClearSamples: () -> Unit,
+    onFlightClick: (Flight) -> Unit,
+    onAddFlightClick: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Flight Decker",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = when {
+                        upcoming.isNotEmpty() -> "${upcoming.first().flightNumber} • ${upcoming.first().countdownHeadline(nowMillis)}"
+                        else -> "Your flight times, gates & alerts"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (hasSamples) {
+                TextButton(onClick = onClearSamples) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Clear demo")
+                }
+            }
+        }
+
+        TabRow(selectedTabIndex = selectedSubTab, containerColor = MaterialTheme.colorScheme.background) {
+            Tab(
+                selected = selectedSubTab == 0,
+                onClick = { onSelectSubTab(0) },
+                text = { Text(if (upcoming.isNotEmpty()) "Upcoming (${upcoming.size})" else "Upcoming") }
+            )
+            Tab(
+                selected = selectedSubTab == 1,
+                onClick = { onSelectSubTab(1) },
+                text = { Text(if (past.isNotEmpty()) "Past (${past.size})" else "Past") }
+            )
+        }
+
+        val list = if (selectedSubTab == 0) upcoming else past
+        if (list.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    modifier = Modifier.size(80.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Flight, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(38.dp))
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = if (selectedSubTab == 0) "No upcoming flights" else "No past flights yet",
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Track departure & arrival times, gates, PNR, and get alarm alerts before you fly.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (selectedSubTab == 0) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Button(onClick = onAddFlightClick, shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Add your first flight")
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(list, key = { it.id }) { flight ->
+                    FlightCard(
+                        flight = flight,
+                        nowMillis = nowMillis,
+                        use24HourClock = use24HourClock,
+                        highlighted = selectedSubTab == 0 && flight.id == upcoming.firstOrNull()?.id,
+                        onClick = { onFlightClick(flight) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveSearchScreen(
+    provider: FlightApiProvider,
+    apiKey: String,
+    nowMillis: Long,
+    use24HourClock: Boolean,
+    onOpenSettings: () -> Unit,
+    onSaveFlight: (Flight) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<FlightLookupResult?>(null) }
+
+    val runSearch: (String) -> Unit = { input ->
+        val cleaned = input.trim()
+        query = cleaned
+        if (cleaned.isNotEmpty()) {
+            searching = true
+            result = null
+            scope.launch {
+                val res = FlightStatusClient.lookupFlight(cleaned, provider, apiKey)
+                result = if (res is FlightLookupResult.MissingApiKey) {
+                    val preview = FlightStatusClient.buildPreviewFlight(cleaned)
+                    if (preview != null) FlightLookupResult.Success(preview, isPreview = true) else res
+                } else {
+                    res
+                }
+                searching = false
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+    ) {
+        Text("Live Flight Search", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            text = if (apiKey.isNotBlank()) {
+                "Connected to ${provider.label}"
+            } else {
+                "Try a preview below, or add a free API key in Settings for live status."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it.uppercase() },
+            label = { Text("Flight number (e.g. 6E 2041, AI 101)") },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                imeAction = ImeAction.Search
+            ),
+            keyboardActions = KeyboardActions(onSearch = { runSearch(query) }),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Button(
+            onClick = { runSearch(query) },
+            enabled = !searching && query.trim().length >= 3,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) {
+            if (searching) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Searching flight...")
+            } else {
+                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Check Flight Status", fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Text("Quick lookups", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("6E 2041", "AI 101", "EK 541", "SQ 423").forEach { code ->
+                FilterChip(
+                    selected = query.equals(code, ignoreCase = true),
+                    onClick = { runSearch(code) },
+                    label = { Text(code) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        when (val r = result) {
+            is FlightLookupResult.Success -> {
+                if (r.isPreview) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Preview data — add a free API key in Settings for real-time updates.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onOpenSettings) { Text("Setup") }
+                        }
+                    }
+                }
+                FlightCard(
+                    flight = r.flight,
+                    nowMillis = nowMillis,
+                    use24HourClock = use24HourClock,
+                    highlighted = true,
+                    onClick = {}
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = { onSaveFlight(r.flight) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Save to My Flights & Set Alerts", fontWeight = FontWeight.SemiBold)
+                }
+            }
+            is FlightLookupResult.MissingApiKey -> {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("API key needed for live lookup", style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Paste a free API key from ${r.provider.website} in Settings to search any live flight worldwide, or tap one of the quick lookup chips above to preview.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(onClick = onOpenSettings, shape = RoundedCornerShape(12.dp)) {
+                            Text("Open Settings")
+                        }
+                    }
+                }
+            }
+            is FlightLookupResult.NotFound -> {
+                Text("No active flight found for ${r.query}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            is FlightLookupResult.Error -> {
+                Text(r.message, color = MaterialTheme.colorScheme.error)
+            }
+            null -> {}
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    apiProvider: FlightApiProvider,
+    apiKey: String,
+    use24HourClock: Boolean,
+    preferences: FlightPreferences,
+    onProviderChange: (FlightApiProvider) -> Unit,
+    onApiKeyChange: (String) -> Unit,
+    onClockFormatChange: (Boolean) -> Unit,
+    onSendTestAlert: () -> Unit,
+    onReloadSamples: () -> Unit,
+    onRequestNotifications: () -> Unit
+) {
+    val context = LocalContext.current
+    var showKey by remember { mutableStateOf(false) }
+    var alarmSound by remember { mutableStateOf(preferences.alarmSoundEnabled) }
+
+    val exactOk = FlightAlarmScheduler.canScheduleExactAlarms(context)
+    val notifOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    } else true
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp)
+    ) {
+        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            text = "Configure live flight API, clock display, and reliable alarm alerts.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Text("Live Flight API (Optional)", style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Use a free key from airlabs.co (HTTPS) or aviationstack.com to fetch real-time delays, terminals, and gates.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlightApiProvider.entries.forEach { prov ->
+                FilterChip(
+                    selected = apiProvider == prov,
+                    onClick = { onProviderChange(prov) },
+                    label = { Text(if (prov == FlightApiProvider.AIRLABS) "AirLabs" else "Aviationstack") }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = onApiKeyChange,
+            label = { Text("${apiProvider.website} API key") },
+            placeholder = { Text("Paste API key here") },
+            leadingIcon = { Icon(Icons.Rounded.CloudDone, contentDescription = null) },
+            visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { showKey = !showKey }) {
+                    Text(if (showKey) "Hide" else "Show")
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text("Alerts & Reliability", style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        StatusRow(
+            title = "Notifications",
+            ok = notifOk,
+            actionText = "Allow",
+            onAction = onRequestNotifications
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        StatusRow(
+            title = "Exact Alarms",
+            ok = exactOk,
+            actionText = "Enable",
+            onAction = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    context.startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                        }
+                    )
+                }
+            }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = onSendTestAlert,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp)
+        ) {
+            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Send Test Flight Alert (5 sec)", fontWeight = FontWeight.SemiBold)
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("24-hour clock", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text("Show times like 18:45 instead of 6:45 PM", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = use24HourClock, onCheckedChange = onClockFormatChange)
+        }
+
+        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Alarm tone for alerts", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text("Uses your device alarm sound", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(
+                checked = alarmSound,
+                onCheckedChange = {
+                    alarmSound = it
+                    preferences.alarmSoundEnabled = it
+                }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onReloadSamples,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp)
+        ) {
+            Text("Add Sample Flights (Demo)")
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(
+    title: String,
+    ok: Boolean,
+    actionText: String,
+    onAction: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        border = BorderStroke(1.dp, if (ok) StatusGreen.copy(alpha = 0.35f) else StatusAmber.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = if (ok) StatusGreen else StatusAmber,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (ok) {
+                Text("Active", color = StatusGreen, style = MaterialTheme.typography.labelLarge)
+            } else {
+                TextButton(onClick = onAction) { Text(actionText, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}

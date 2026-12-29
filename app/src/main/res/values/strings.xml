@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Flight Decker</string>
+    <string name="channel_alerts_name">Flight Alerts &amp; Reminders</string>
+    <string name="channel_alerts_desc">High-priority alarm notifications for web check-in, airport departure, and boarding.</string>
+</resources>
