@@ -107,9 +107,11 @@ import com.flightdecker.app.ui.components.GoogleStyleFlightCard
 import com.flightdecker.app.ui.theme.FlightDeckerTheme
 import com.flightdecker.app.ui.theme.StatusAmber
 import com.flightdecker.app.ui.theme.StatusGreen
-import com.flightdecker.app.util.ParsedTicketResult
+import com.flightdecker.app.util.FlightTimeUtils
+import com.flightdecker.app.util.ParsedItineraryResult
 import com.flightdecker.app.util.TicketImportHelper
 import com.flightdecker.app.util.TicketImportOutcome
+import com.flightdecker.app.util.TripType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -193,7 +195,7 @@ private fun FlightDeckerRoot(
     var showEditor by remember { mutableStateOf(false) }
     var editingFlight by remember { mutableStateOf<Flight?>(null) }
     var isImporting by remember { mutableStateOf(false) }
-    var importedTicket by remember { mutableStateOf<ParsedTicketResult?>(null) }
+    var importedItinerary by remember { mutableStateOf<ParsedItineraryResult?>(null) }
 
     val handleImportUri: (Uri, String) -> Unit = { uri, mime ->
         isImporting = true
@@ -206,7 +208,7 @@ private fun FlightDeckerRoot(
             }
             isImporting = false
             when (outcome) {
-                is TicketImportOutcome.Success -> importedTicket = outcome.result
+                is TicketImportOutcome.Success -> importedItinerary = outcome.itinerary
                 is TicketImportOutcome.Error -> snackbarHostState.showSnackbar(
                     outcome.message,
                     duration = SnackbarDuration.Long
@@ -533,9 +535,14 @@ private fun FlightDeckerRoot(
         }
     }
 
-    importedTicket?.let { parsed ->
+    importedItinerary?.let { itinerary ->
+        val selectedIndices = remember(itinerary) {
+            mutableStateOf(itinerary.segments.indices.toSet())
+        }
+        val checkedSet = selectedIndices.value
+
         ModalBottomSheet(
-            onDismissRequest = { importedTicket = null },
+            onDismissRequest = { importedItinerary = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             containerColor = MaterialTheme.colorScheme.surface
@@ -547,101 +554,230 @@ private fun FlightDeckerRoot(
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp)
             ) {
-                Text(
-                    text = "Imported from ${parsed.sourceLabel}",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Review your flight card below before saving.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (itinerary.segments.size > 1) {
+                                "${itinerary.tripType.label} • ${itinerary.segments.size} Flights Found"
+                            } else {
+                                "Imported from ${itinerary.sourceLabel}"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (itinerary.segments.size > 1) {
+                                "Extracted offline from ${itinerary.sourceLabel} — tap legs to include or exclude."
+                            } else {
+                                "Review your flight card below before saving."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (itinerary.tripType != TripType.ONE_WAY) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = itinerary.tripType.label.uppercase(),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Exact dark Google-style flight status card matching the reference screenshot
-                GoogleStyleFlightCard(
-                    flight = parsed.flight,
-                    nowMillis = nowMillis,
-                    use24HourClock = use24HourClock,
-                    footerLabel = "Local airport times · Extracted offline from ${parsed.sourceLabel}"
-                )
+                itinerary.segments.forEachIndexed { idx, segment ->
+                    val isSelected = idx in checkedSet
 
-                if (parsed.detectedFields.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        parsed.detectedFields.forEach { tag ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = StatusGreen.copy(alpha = 0.14f)
+                    // Layover banner between connecting legs
+                    if (segment.layoverMinutesBefore != null && segment.layoverAirportCode != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = StatusAmber.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
                             ) {
                                 Text(
-                                    text = "✓ $tag",
-                                    color = StatusGreen,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    text = "Layover: ${FlightTimeUtils.formatDurationMinutes(segment.layoverMinutesBefore)} in ${segment.layoverAirportCode}",
+                                    color = StatusAmber,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
                     }
-                }
 
-                if (parsed.warnings.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            parsed.warnings.forEach { note ->
-                                Text(
-                                    text = "• $note",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
+                    // Leg header with selection toggle and Edit button
+                    if (itinerary.segments.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    selectedIndices.value = if (isSelected) {
+                                        checkedSet - idx
+                                    } else {
+                                        checkedSet + idx
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = if (isSelected) "✓ ${segment.roleLabel}" else segment.roleLabel,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            TextButton(
+                                onClick = {
+                                    editingFlight = segment.flight
+                                    importedItinerary = null
+                                    showEditor = true
+                                }
+                            ) {
+                                Text("Edit")
                             }
                         }
                     }
+
+                    GoogleStyleFlightCard(
+                        flight = segment.flight,
+                        nowMillis = nowMillis,
+                        use24HourClock = use24HourClock,
+                        footerLabel = "Local airport times · ${segment.roleLabel} · ${itinerary.sourceLabel}"
+                    )
+
+                    if (segment.detectedFields.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            segment.detectedFields.forEach { tag ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = StatusGreen.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = "✓ $tag",
+                                        color = StatusGreen,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (segment.warnings.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                segment.warnings.forEach { note ->
+                                    Text(
+                                        text = "• $note",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (idx < itinerary.segments.lastIndex) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
+                val saveCount = checkedSet.size
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            editingFlight = parsed.flight
-                            importedTicket = null
-                            showEditor = true
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f).height(50.dp)
-                    ) {
-                        Text("Edit Details")
+                    if (itinerary.segments.size == 1) {
+                        OutlinedButton(
+                            onClick = {
+                                editingFlight = itinerary.segments.first().flight
+                                importedItinerary = null
+                                showEditor = true
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(50.dp)
+                        ) {
+                            Text("Edit Details")
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { importedItinerary = null },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(50.dp)
+                        ) {
+                            Text("Cancel")
+                        }
                     }
                     Button(
+                        enabled = saveCount > 0,
                         onClick = {
-                            val saved = database.insert(parsed.flight)
-                            FlightAlarmScheduler.scheduleForFlight(context, saved)
-                            importedTicket = null
-                            selectedBoardDate = saved.departureIsoDate()
-                            showAllDates = false
+                            val toSave = itinerary.segments
+                                .filterIndexed { i, _ -> i in checkedSet }
+                                .map { it.flight }
+                            val savedList = toSave.map { f ->
+                                val saved = database.insert(f)
+                                FlightAlarmScheduler.scheduleForFlight(context, saved)
+                                saved
+                            }
+                            importedItinerary = null
+                            val firstSaved = savedList.firstOrNull()
+                            if (firstSaved != null) {
+                                selectedBoardDate = firstSaved.departureIsoDate()
+                                showAllDates = false
+                            }
                             currentTab = 0
                             boardSubTab = 0
                             scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    "Saved ${saved.flightNumber} for ${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(saved.departureIsoDate())}"
-                                )
+                                val msg = if (savedList.size == 1) {
+                                    "Saved ${savedList.first().flightNumber} for ${FlightTimeUtils.formatIsoDateShort(savedList.first().departureIsoDate())}"
+                                } else {
+                                    "Saved ${savedList.size} ${itinerary.tripType.label.lowercase()} flights & scheduled alerts!"
+                                }
+                                snackbarHostState.showSnackbar(msg)
                             }
                         },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1.4f).height(50.dp)
                     ) {
-                        Text("Save Flight", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = when {
+                                saveCount == 1 -> "Save Flight"
+                                else -> "Save All $saveCount Flights"
+                            },
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }

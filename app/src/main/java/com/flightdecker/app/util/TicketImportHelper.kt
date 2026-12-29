@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 sealed class TicketImportOutcome {
-    data class Success(val result: ParsedTicketResult) : TicketImportOutcome()
+    data class Success(val itinerary: ParsedItineraryResult) : TicketImportOutcome()
     data class Error(val message: String) : TicketImportOutcome()
 }
 
@@ -38,19 +38,18 @@ object TicketImportHelper {
                 PDDocument.load(stream).use { doc ->
                     val stripper = PDFTextStripper().apply {
                         startPage = 1
-                        endPage = doc.numberOfPages.coerceAtMost(3)
+                        endPage = doc.numberOfPages.coerceAtMost(6)
                     }
                     extractedText = stripper.getText(doc).orEmpty().trim()
                 }
             }
 
             var sourceLabel = "Ticket PDF"
-            // Fallback to on-device OCR for scanned / image-only PDFs
+            // Fallback to on-device OCR for scanned / image-only PDFs (up to 2 pages for return/connecting legs)
             if (extractedText.length < 40) {
-                val bitmap = renderFirstPdfPage(context, uri)
-                if (bitmap != null) {
-                    extractedText = runOcrOnBitmap(bitmap)
-                    bitmap.recycle()
+                val pagesText = renderPdfPagesAndOcr(context, uri, maxPages = 2)
+                if (pagesText.isNotBlank()) {
+                    extractedText = pagesText
                     sourceLabel = "Scanned PDF"
                 }
             }
@@ -59,7 +58,7 @@ object TicketImportHelper {
                 return@withContext TicketImportOutcome.Error("Couldn't read text from this PDF. It may be password-protected or empty.")
             }
 
-            val parsed = FlightTicketParser.parse(extractedText, sourceLabel = sourceLabel)
+            val parsed = FlightTicketParser.parseAll(extractedText, sourceLabel = sourceLabel)
                 ?: return@withContext TicketImportOutcome.Error("No flight details detected in this PDF. Try editing manually or selecting another ticket.")
 
             TicketImportOutcome.Success(parsed)
@@ -75,7 +74,7 @@ object TicketImportHelper {
             if (text.isBlank()) {
                 return@withContext TicketImportOutcome.Error("No readable text found in this screenshot.")
             }
-            val parsed = FlightTicketParser.parse(text, sourceLabel = "Screenshot OCR")
+            val parsed = FlightTicketParser.parseAll(text, sourceLabel = "Screenshot OCR")
                 ?: return@withContext TicketImportOutcome.Error("Couldn't detect a flight number or route in this image.")
 
             TicketImportOutcome.Success(parsed)
@@ -84,26 +83,34 @@ object TicketImportHelper {
         }
     }
 
-    private fun renderFirstPdfPage(context: Context, uri: Uri): Bitmap? {
-        return try {
-            val pfd: ParcelFileDescriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return null
+    private suspend fun renderPdfPagesAndOcr(context: Context, uri: Uri, maxPages: Int): String {
+        val sb = StringBuilder()
+        try {
+            val pfd: ParcelFileDescriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return ""
             pfd.use {
                 PdfRenderer(it).use { renderer ->
-                    if (renderer.pageCount <= 0) return null
-                    renderer.openPage(0).use { page ->
-                        val scale = 2.0f
-                        val width = (page.width * scale).toInt().coerceIn(600, 2200)
-                        val height = (page.height * scale).toInt().coerceIn(600, 3000)
-                        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        bmp
+                    val count = renderer.pageCount.coerceAtMost(maxPages)
+                    for (i in 0 until count) {
+                        val bmp = renderer.openPage(i).use { page ->
+                            val scale = 2.0f
+                            val width = (page.width * scale).toInt().coerceIn(600, 2200)
+                            val height = (page.height * scale).toInt().coerceIn(600, 3000)
+                            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+                                eraseColor(Color.WHITE)
+                                page.render(this, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            }
+                        }
+                        val pageText = runOcrOnBitmap(bmp)
+                        bmp.recycle()
+                        if (pageText.isNotBlank()) {
+                            sb.append(pageText).append("\n\n")
+                        }
                     }
                 }
             }
         } catch (_: Exception) {
-            null
         }
+        return sb.toString().trim()
     }
 
     private suspend fun runOcrOnBitmap(bitmap: Bitmap): String =

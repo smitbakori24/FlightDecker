@@ -223,4 +223,135 @@ class FlightLogicTest {
         assertEquals("2026-12-31", FlightTimeUtils.addDaysToIsoDate("2026-12-30", 1))
         assertEquals("2026-12-29", FlightTimeUtils.addDaysToIsoDate("2026-12-30", -1))
     }
+
+    @Test
+    fun ticketParser_parsesConnectingFlightsWithExactLayover() {
+        val connectingPdf = """
+            MakeMyTrip Flight Ticket
+            PNR: CX79PL
+            IndiGo 6E 2041
+            AMD -> DEL
+            30 Dec 2026
+            09:00 T1
+            10:45 T2 Seat 12A
+
+            Air India AI 995
+            DEL -> DXB
+            30 Dec 2026
+            13:00 T3
+            15:30 T1 Seat 22F
+        """.trimIndent()
+
+        val result = com.flightdecker.app.util.FlightTicketParser.parseAll(connectingPdf, "Ticket PDF")
+        assertNotNull(result)
+        assertEquals(com.flightdecker.app.util.TripType.CONNECTING, result!!.tripType)
+        assertEquals(2, result.segments.size)
+
+        val leg1 = result.segments[0]
+        val leg2 = result.segments[1]
+        assertEquals("6E 2041", leg1.flight.flightNumber)
+        assertEquals("AMD", leg1.flight.originCode)
+        assertEquals("DEL", leg1.flight.destCode)
+        assertEquals("CX79PL", leg1.flight.pnr)
+
+        assertEquals("AI 995", leg2.flight.flightNumber)
+        assertEquals("DEL", leg2.flight.originCode)
+        assertEquals("DXB", leg2.flight.destCode)
+        assertEquals("CX79PL", leg2.flight.pnr) // inherited shared PNR
+        assertEquals(135L, leg2.layoverMinutesBefore) // 2h 15m layover at DEL
+        assertEquals("DEL", leg2.layoverAirportCode)
+    }
+
+    @Test
+    fun ticketParser_parsesRoundTripWithOutboundAndReturn() {
+        val roundTripPdf = """
+            Air India Round Trip E-Ticket
+            Booking Ref: RT54KM
+
+            Outbound
+            Air India AI 919
+            BOM -> DXB
+            30 Dec 2026
+            15:50 Terminal 2
+            17:55 Terminal 1
+
+            Return
+            Air India AI 920
+            DXB -> BOM
+            5 Jan 2027
+            19:30 Terminal 1
+            00:15 Terminal 2
+        """.trimIndent()
+
+        val result = com.flightdecker.app.util.FlightTicketParser.parseAll(roundTripPdf, "Ticket PDF")
+        assertNotNull(result)
+        assertEquals(com.flightdecker.app.util.TripType.ROUND_TRIP, result!!.tripType)
+        assertEquals(2, result.segments.size)
+
+        assertEquals("Outbound", result.segments[0].roleLabel)
+        assertEquals("AI 919", result.segments[0].flight.flightNumber)
+        assertEquals("BOM", result.segments[0].flight.originCode)
+        assertEquals("DXB", result.segments[0].flight.destCode)
+        assertEquals("RT54KM", result.segments[0].flight.pnr)
+
+        assertEquals("Return", result.segments[1].roleLabel)
+        assertEquals("AI 920", result.segments[1].flight.flightNumber)
+        assertEquals("DXB", result.segments[1].flight.originCode)
+        assertEquals("BOM", result.segments[1].flight.destCode)
+        assertEquals("RT54KM", result.segments[1].flight.pnr)
+        assertEquals(1, result.segments[1].flight.dayOffset) // overnight return!
+    }
+
+    @Test
+    fun ticketParser_deduplicatesNearbyDuplicateFlightNumberMentions() {
+        val singleWithOperatingCarrier = """
+            Air India AI 919 (Operating Carrier: AI 919)
+            BOM -> DXB
+            30 Dec 2026
+            15:50 Terminal 2
+            17:55 Terminal 1
+        """.trimIndent()
+
+        val result = com.flightdecker.app.util.FlightTicketParser.parseAll(singleWithOperatingCarrier, "Ticket PDF")
+        assertNotNull(result)
+        assertEquals(com.flightdecker.app.util.TripType.ONE_WAY, result!!.tripType)
+        assertEquals(1, result.segments.size)
+    }
+
+    @Test
+    fun ticketParser_parsesFourLegConnectingRoundTrip() {
+        val pdf = """
+            Booking Ref: QWER12
+            6E 101
+            AMD -> DEL
+            30 Dec 2026
+            08:00 09:40
+
+            AI 995
+            DEL -> DXB
+            30 Dec 2026
+            12:00 14:30
+
+            AI 996
+            DXB -> DEL
+            6 Jan 2027
+            16:00 20:50
+
+            6E 102
+            DEL -> AMD
+            6 Jan 2027
+            23:00 00:40
+        """.trimIndent()
+
+        val result = com.flightdecker.app.util.FlightTicketParser.parseAll(pdf, "Ticket PDF")
+        assertNotNull(result)
+        assertEquals(com.flightdecker.app.util.TripType.ROUND_TRIP, result!!.tripType)
+        assertEquals(4, result.segments.size)
+        assertEquals("Outbound 1/2", result.segments[0].roleLabel)
+        assertEquals("Outbound 2/2", result.segments[1].roleLabel)
+        assertEquals(140L, result.segments[1].layoverMinutesBefore) // 2h 20m at DEL
+        assertEquals("Return 1/2", result.segments[2].roleLabel)
+        assertEquals("Return 2/2", result.segments[3].roleLabel)
+        assertEquals(130L, result.segments[3].layoverMinutesBefore) // 2h 10m at DEL
+    }
 }
