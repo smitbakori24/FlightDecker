@@ -37,6 +37,14 @@ class FlightPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_SEEDED_SAMPLES, false)
         set(value) = prefs.edit().putBoolean(KEY_SEEDED_SAMPLES, value).apply()
 
+    var widgetTodayOnly: Boolean
+        get() = prefs.getBoolean(KEY_WIDGET_TODAY_ONLY, true)
+        set(value) = prefs.edit().putBoolean(KEY_WIDGET_TODAY_ONLY, value).apply()
+
+    var widgetSelectedDate: String
+        get() = prefs.getString(KEY_WIDGET_SELECTED_DATE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_WIDGET_SELECTED_DATE, value.trim()).apply()
+
     companion object {
         private const val PREFS_NAME = "flight_decker_prefs"
         private const val KEY_API_PROVIDER = "api_provider"
@@ -44,5 +52,7 @@ class FlightPreferences(context: Context) {
         private const val KEY_USE_24H = "use_24h"
         private const val KEY_ALARM_SOUND = "alarm_sound"
         private const val KEY_SEEDED_SAMPLES = "seeded_samples"
+        private const val KEY_WIDGET_TODAY_ONLY = "widget_today_only"
+        private const val KEY_WIDGET_SELECTED_DATE = "widget_selected_date"
     }
 }

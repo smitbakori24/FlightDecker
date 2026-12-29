@@ -178,6 +178,11 @@ private fun FlightDeckerRoot(
     var currentTab by remember { mutableIntStateOf(0) }
     var boardSubTab by remember { mutableIntStateOf(0) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val todayIsoDate = remember(nowMillis) {
+        com.flightdecker.app.util.FlightTimeUtils.todayIsoDateKey(nowMillis)
+    }
+    var selectedBoardDate by remember { mutableStateOf(todayIsoDate) }
+    var showAllDates by remember { mutableStateOf(false) }
 
     var use24HourClock by remember { mutableStateOf(preferences.use24HourClock) }
     var apiProvider by remember { mutableStateOf(preferences.apiProvider) }
@@ -310,8 +315,17 @@ private fun FlightDeckerRoot(
         ) {
             when (currentTab) {
                 0 -> FlightBoardScreen(
+                    allFlights = allFlights,
                     upcoming = upcoming,
                     past = past,
+                    selectedDate = selectedBoardDate,
+                    todayIsoDate = todayIsoDate,
+                    showAllDates = showAllDates,
+                    onSelectDate = { iso ->
+                        selectedBoardDate = iso
+                        showAllDates = false
+                    },
+                    onSelectAllDates = { showAllDates = true },
                     selectedSubTab = boardSubTab,
                     onSelectSubTab = { boardSubTab = it },
                     nowMillis = nowMillis,
@@ -338,16 +352,19 @@ private fun FlightDeckerRoot(
                 1 -> LiveSearchScreen(
                     provider = apiProvider,
                     apiKey = apiKey,
+                    todayIsoDate = todayIsoDate,
                     nowMillis = nowMillis,
                     use24HourClock = use24HourClock,
                     onOpenSettings = { currentTab = 2 },
                     onSaveFlight = { flight ->
                         val saved = database.insert(flight)
                         FlightAlarmScheduler.scheduleForFlight(context, saved)
+                        selectedBoardDate = saved.departureIsoDate()
+                        showAllDates = false
                         currentTab = 0
                         boardSubTab = 0
                         scope.launch {
-                            snackbarHostState.showSnackbar("Saved ${saved.flightNumber} (${saved.originCode} → ${saved.destCode}) & scheduled alerts")
+                            snackbarHostState.showSnackbar("Saved ${saved.flightNumber} for ${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(saved.departureIsoDate())}")
                         }
                     }
                 )
@@ -412,7 +429,14 @@ private fun FlightDeckerRoot(
                 } else {
                     isRefreshingDetail = true
                     scope.launch {
-                        when (val res = FlightStatusClient.lookupFlight(flight.flightNumber, apiProvider, apiKey)) {
+                        when (
+                            val res = FlightStatusClient.lookupFlight(
+                                flightNumberRaw = flight.flightNumber,
+                                provider = apiProvider,
+                                apiKey = apiKey,
+                                targetIsoDate = flight.departureIsoDate()
+                            )
+                        ) {
                             is FlightLookupResult.Success -> {
                                 val merged = flight.copy(
                                     departureTimeMillis = res.flight.departureTimeMillis,
@@ -604,11 +628,13 @@ private fun FlightDeckerRoot(
                             val saved = database.insert(parsed.flight)
                             FlightAlarmScheduler.scheduleForFlight(context, saved)
                             importedTicket = null
+                            selectedBoardDate = saved.departureIsoDate()
+                            showAllDates = false
                             currentTab = 0
                             boardSubTab = 0
                             scope.launch {
                                 snackbarHostState.showSnackbar(
-                                    "Saved ${saved.flightNumber} & updated your Home Screen Widget!"
+                                    "Saved ${saved.flightNumber} for ${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(saved.departureIsoDate())}"
                                 )
                             }
                         },
@@ -625,8 +651,14 @@ private fun FlightDeckerRoot(
 
 @Composable
 private fun FlightBoardScreen(
+    allFlights: List<Flight>,
     upcoming: List<Flight>,
     past: List<Flight>,
+    selectedDate: String,
+    todayIsoDate: String,
+    showAllDates: Boolean,
+    onSelectDate: (String) -> Unit,
+    onSelectAllDates: () -> Unit,
     selectedSubTab: Int,
     onSelectSubTab: (Int) -> Unit,
     nowMillis: Long,
@@ -638,6 +670,14 @@ private fun FlightBoardScreen(
     onImportPdf: () -> Unit,
     onScanImage: () -> Unit
 ) {
+    val datesWithFlights = remember(allFlights) {
+        allFlights.map { it.departureIsoDate() }.toSet()
+    }
+    val flightsOnSelectedDate = remember(allFlights, selectedDate) {
+        allFlights.filter { it.isOnDate(selectedDate) }.sortedBy { it.effectiveDepartureMillis }
+    }
+    val nextUpcomingFlight = upcoming.firstOrNull()
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -653,7 +693,12 @@ private fun FlightBoardScreen(
                 )
                 Text(
                     text = when {
-                        upcoming.isNotEmpty() -> "${upcoming.first().flightNumber} • ${upcoming.first().countdownHeadline(nowMillis)}"
+                        !showAllDates && flightsOnSelectedDate.isNotEmpty() ->
+                            "${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(selectedDate)} • ${flightsOnSelectedDate.size} ${if (flightsOnSelectedDate.size == 1) "flight" else "flights"}"
+                        !showAllDates ->
+                            "${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(selectedDate)} • No flights"
+                        upcoming.isNotEmpty() ->
+                            "${upcoming.first().flightNumber} • ${upcoming.first().countdownHeadline(nowMillis)}"
                         else -> "Your flight times, gates & alerts"
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -674,7 +719,7 @@ private fun FlightBoardScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 10.dp),
+                .padding(bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedButton(
@@ -697,20 +742,38 @@ private fun FlightBoardScreen(
             }
         }
 
-        TabRow(selectedTabIndex = selectedSubTab, containerColor = MaterialTheme.colorScheme.background) {
-            Tab(
-                selected = selectedSubTab == 0,
-                onClick = { onSelectSubTab(0) },
-                text = { Text(if (upcoming.isNotEmpty()) "Upcoming (${upcoming.size})" else "Upcoming") }
-            )
-            Tab(
-                selected = selectedSubTab == 1,
-                onClick = { onSelectSubTab(1) },
-                text = { Text(if (past.isNotEmpty()) "Past (${past.size})" else "Past") }
-            )
+        // Google-style Date Tab Strip (defaults to Today; shows only the chosen date)
+        com.flightdecker.app.ui.components.DateTabStrip(
+            selectedIsoDate = selectedDate,
+            todayIsoDate = todayIsoDate,
+            datesWithFlights = datesWithFlights,
+            showAllChip = true,
+            allSelected = showAllDates,
+            onSelectDate = onSelectDate,
+            onSelectAll = onSelectAllDates
+        )
+
+        if (showAllDates) {
+            TabRow(selectedTabIndex = selectedSubTab, containerColor = MaterialTheme.colorScheme.background) {
+                Tab(
+                    selected = selectedSubTab == 0,
+                    onClick = { onSelectSubTab(0) },
+                    text = { Text(if (upcoming.isNotEmpty()) "Upcoming (${upcoming.size})" else "Upcoming") }
+                )
+                Tab(
+                    selected = selectedSubTab == 1,
+                    onClick = { onSelectSubTab(1) },
+                    text = { Text(if (past.isNotEmpty()) "Past (${past.size})" else "Past") }
+                )
+            }
         }
 
-        val list = if (selectedSubTab == 0) upcoming else past
+        val list = when {
+            !showAllDates -> flightsOnSelectedDate
+            selectedSubTab == 0 -> upcoming
+            else -> past
+        }
+
         if (list.isEmpty()) {
             Column(
                 modifier = Modifier
@@ -730,21 +793,38 @@ private fun FlightBoardScreen(
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = if (selectedSubTab == 0) "No upcoming flights" else "No past flights yet",
+                    text = if (!showAllDates) {
+                        "No flights on ${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(selectedDate)}"
+                    } else if (selectedSubTab == 0) {
+                        "No upcoming flights"
+                    } else {
+                        "No past flights yet"
+                    },
                     style = MaterialTheme.typography.titleLarge
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Track departure & arrival times, gates, PNR, and get alarm alerts before you fly.",
+                    text = "Only flights for the selected date are shown here.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (selectedSubTab == 0) {
+                if (!showAllDates && nextUpcomingFlight != null) {
+                    val nextDate = nextUpcomingFlight.departureIsoDate()
+                    if (nextDate != selectedDate) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = { onSelectDate(nextDate) },
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Jump to ${nextUpcomingFlight.flightNumber} (${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(nextDate)})")
+                        }
+                    }
+                } else {
                     Spacer(modifier = Modifier.height(18.dp))
                     Button(onClick = onAddFlightClick, shape = RoundedCornerShape(14.dp)) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add your first flight")
+                        Text("Add Flight")
                     }
                 }
             }
@@ -758,7 +838,7 @@ private fun FlightBoardScreen(
                         flight = flight,
                         nowMillis = nowMillis,
                         use24HourClock = use24HourClock,
-                        highlighted = selectedSubTab == 0 && flight.id == upcoming.firstOrNull()?.id,
+                        highlighted = flight.id == list.firstOrNull()?.id,
                         onClick = { onFlightClick(flight) }
                     )
                 }
@@ -771,6 +851,7 @@ private fun FlightBoardScreen(
 private fun LiveSearchScreen(
     provider: FlightApiProvider,
     apiKey: String,
+    todayIsoDate: String,
     nowMillis: Long,
     use24HourClock: Boolean,
     onOpenSettings: () -> Unit,
@@ -778,19 +859,26 @@ private fun LiveSearchScreen(
 ) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
+    var selectedDate by remember { mutableStateOf(todayIsoDate) }
     var searching by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<FlightLookupResult?>(null) }
 
-    val runSearch: (String) -> Unit = { input ->
+    val runSearch: (String, String) -> Unit = { input, isoDate ->
         val cleaned = input.trim()
         query = cleaned
+        selectedDate = isoDate
         if (cleaned.isNotEmpty()) {
             searching = true
             result = null
             scope.launch {
-                val res = FlightStatusClient.lookupFlight(cleaned, provider, apiKey)
+                val res = FlightStatusClient.lookupFlight(
+                    flightNumberRaw = cleaned,
+                    provider = provider,
+                    apiKey = apiKey,
+                    targetIsoDate = isoDate
+                )
                 result = if (res is FlightLookupResult.MissingApiKey) {
-                    val preview = FlightStatusClient.buildPreviewFlight(cleaned)
+                    val preview = FlightStatusClient.buildPreviewFlight(cleaned, targetIsoDate = isoDate)
                     if (preview != null) FlightLookupResult.Success(preview, isPreview = true) else res
                 } else {
                     res
@@ -804,72 +892,89 @@ private fun LiveSearchScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp)
+            .padding(vertical = 16.dp)
     ) {
-        Text("Live Flight Search", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            text = if (apiKey.isNotBlank()) {
-                "Connected to ${provider.label}"
-            } else {
-                "Try a preview below, or add a free API key in Settings for live status."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Text("Live Flight Search", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                text = if (apiKey.isNotBlank()) {
+                    "Showing live info only for ${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(selectedDate)}"
+                } else {
+                    "Pick a date & flight number to preview that day only."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
-        Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it.uppercase() },
-            label = { Text("Flight number (e.g. 6E 2041, AI 101)") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Characters,
-                imeAction = ImeAction.Search
-            ),
-            keyboardActions = KeyboardActions(onSearch = { runSearch(query) }),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.uppercase() },
+                label = { Text("Flight number (e.g. AI 919, 6E 2041)") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    imeAction = ImeAction.Search
+                ),
+                keyboardActions = KeyboardActions(onSearch = { runSearch(query, selectedDate) }),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Button(
-            onClick = { runSearch(query) },
-            enabled = !searching && query.trim().length >= 3,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) {
-            if (searching) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Searching flight...")
-            } else {
-                Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Check Flight Status", fontWeight = FontWeight.SemiBold)
+        // Exact Google-style Date Tab Strip filtering Live Search strictly to one date
+        com.flightdecker.app.ui.components.DateTabStrip(
+            selectedIsoDate = selectedDate,
+            todayIsoDate = todayIsoDate,
+            onSelectDate = { newDate ->
+                selectedDate = newDate
+                if (query.trim().length >= 3) {
+                    runSearch(query, newDate)
+                }
             }
-        }
+        )
 
-        Spacer(modifier = Modifier.height(14.dp))
-        Text("Quick lookups", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("AI 919", "6E 2041", "AI 101", "EK 541", "SQ 423").forEach { code ->
-                FilterChip(
-                    selected = query.equals(code, ignoreCase = true),
-                    onClick = { runSearch(code) },
-                    label = { Text(code) }
-                )
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = { runSearch(query, selectedDate) },
+                enabled = !searching && query.trim().length >= 3,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                if (searching) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Checking ${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(selectedDate)}...")
+                } else {
+                    Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Check Status (${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(selectedDate)})", fontWeight = FontWeight.SemiBold)
+                }
             }
-        }
 
-        Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+            Text("Quick lookups", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("AI 919", "6E 2041", "AI 101", "EK 541", "SQ 423").forEach { code ->
+                    FilterChip(
+                        selected = query.equals(code, ignoreCase = true),
+                        onClick = { runSearch(code, selectedDate) },
+                        label = { Text(code) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
 
         when (val r = result) {
             is FlightLookupResult.Success -> {
@@ -940,6 +1045,7 @@ private fun LiveSearchScreen(
                 Text(r.message, color = MaterialTheme.colorScheme.error)
             }
             null -> {}
+        }
         }
     }
 }

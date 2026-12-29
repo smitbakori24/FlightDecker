@@ -128,4 +128,59 @@ object FlightTimeUtils {
         }
         return cal.timeInMillis
     }
+
+    fun toIsoDateKey(timeMillis: Long, timeZoneId: String = TimeZone.getDefault().id): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone(timeZoneId)
+        }
+        return fmt.format(Date(timeMillis))
+    }
+
+    fun todayIsoDateKey(
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZoneId: String = TimeZone.getDefault().id
+    ): String = toIsoDateKey(nowMillis, timeZoneId)
+
+    fun isSameCalendarDate(
+        timeMillis: Long,
+        timeZoneId: String,
+        targetIsoDate: String
+    ): Boolean = toIsoDateKey(timeMillis, timeZoneId) == targetIsoDate
+
+    fun addDaysToIsoDate(isoDate: String, days: Int): String {
+        val cal = parseIsoDateToCalendar(isoDate) ?: return isoDate
+        cal.add(Calendar.DAY_OF_MONTH, days)
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(cal.time)
+    }
+
+    fun formatIsoDateShort(isoDate: String): String {
+        val cal = parseIsoDateToCalendar(isoDate) ?: return isoDate
+        return SimpleDateFormat("EEE, d MMM", Locale.getDefault()).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(cal.time)
+    }
+
+    fun isoDateToUtcMillis(isoDate: String): Long {
+        val cal = parseIsoDateToCalendar(isoDate) ?: return System.currentTimeMillis()
+        return cal.timeInMillis
+    }
+
+    fun utcMillisToIsoDate(utcMillis: Long): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.format(Date(utcMillis))
+
+    private fun parseIsoDateToCalendar(isoDate: String): Calendar? {
+        val parts = isoDate.trim().split("-")
+        if (parts.size != 3) return null
+        val y = parts[0].toIntOrNull() ?: return null
+        val m = (parts[1].toIntOrNull() ?: return null) - 1
+        val d = parts[2].toIntOrNull() ?: return null
+        return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(y, m, d)
+        }
+    }
 }

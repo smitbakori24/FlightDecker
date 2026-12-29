@@ -4,13 +4,13 @@
 
 ## Download / Installable APK
 
-- **Direct APK Download (Latest v1.2.0):** [FlightDecker-v1.2.0.apk](https://github.com/smitbakori24/FlightDecker/raw/main/releases/FlightDecker-v1.2.0.apk)
-- **GitHub Release:** https://github.com/smitbakori24/FlightDecker/releases/tag/v1.2.0
+- **Direct APK Download (Latest v1.3.0):** [FlightDecker-v1.3.0.apk](https://github.com/smitbakori24/FlightDecker/raw/main/releases/FlightDecker-v1.3.0.apk)
+- **GitHub Release:** https://github.com/smitbakori24/FlightDecker/releases/tag/v1.3.0
 - **Package ID:** `com.flightdecker.app`
-- **Version:** `1.2.0` (`versionCode = 3`)
+- **Version:** `1.3.0` (`versionCode = 4`)
 - **Compatibility:** Android 8.0 (`minSdk 26`) through Android 15 (`targetSdk 35`)
 - **Size:** ~67 MB (includes bundled offline PDFBox + ML Kit OCR for all CPU architectures)
-- **SHA-256:** `59a204758dc9c148afe40c204f2c0f1ce6dbad79885708c0dd5cac8ba187ebb2`
+- **SHA-256:** `e5e20ac86faf7a9fa693cbc6a0fe9c0aa16392bbb8e281d8639d2b200d15ed40`
 
 ### How to Install on Android
 1. Tap the **Direct APK Download** link above on your phone.

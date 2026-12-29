@@ -94,6 +94,15 @@ data class Flight(
         return eff != FlightStatus.LANDED && nowMillis < effectiveArrivalMillis + 30 * 60_000L
     }
 
+    fun isOnDate(targetIsoDate: String): Boolean {
+        val depMatches = FlightTimeUtils.isSameCalendarDate(effectiveDepartureMillis, originTimeZone, targetIsoDate)
+        val arrMatches = FlightTimeUtils.isSameCalendarDate(effectiveArrivalMillis, destTimeZone, targetIsoDate)
+        return depMatches || arrMatches
+    }
+
+    fun departureIsoDate(): String =
+        FlightTimeUtils.toIsoDateKey(effectiveDepartureMillis, originTimeZone)
+
     fun countdownHeadline(nowMillis: Long = System.currentTimeMillis()): String {
         val eff = effectiveStatus(nowMillis)
         val dep = effectiveDepartureMillis

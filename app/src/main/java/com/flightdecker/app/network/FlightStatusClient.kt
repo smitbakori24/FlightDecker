@@ -26,11 +26,12 @@ object FlightStatusClient {
     suspend fun lookupFlight(
         flightNumberRaw: String,
         provider: FlightApiProvider,
-        apiKey: String
+        apiKey: String,
+        targetIsoDate: String? = null
     ): FlightLookupResult = withContext(Dispatchers.IO) {
         val cleaned = flightNumberRaw.trim().uppercase().replace(" ", "")
         if (cleaned.length < 3) {
-            return@withContext FlightLookupResult.Error("Enter a valid flight number like 6E 2041 or AI 101.")
+            return@withContext FlightLookupResult.Error("Enter a valid flight number like 6E 2041 or AI 919.")
         }
         val key = apiKey.trim()
         if (key.isEmpty()) {
@@ -39,11 +40,14 @@ object FlightStatusClient {
 
         val encodedFlight = URLEncoder.encode(cleaned, "UTF-8")
         val encodedKey = URLEncoder.encode(key, "UTF-8")
+        val dateParam = targetIsoDate?.takeIf { it.isNotBlank() }?.let {
+            "&flight_date=${URLEncoder.encode(it, "UTF-8")}"
+        }.orEmpty()
         val urlString = when (provider) {
             FlightApiProvider.AIRLABS ->
                 "https://airlabs.co/api/v9/flight?api_key=$encodedKey&flight_iata=$encodedFlight"
             FlightApiProvider.AVIATIONSTACK ->
-                "http://api.aviationstack.com/v1/flights?access_key=$encodedKey&flight_iata=$encodedFlight&limit=1"
+                "http://api.aviationstack.com/v1/flights?access_key=$encodedKey&flight_iata=$encodedFlight&limit=1$dateParam"
         }
 
         var connection: HttpURLConnection? = null
@@ -67,7 +71,20 @@ object FlightStatusClient {
                 FlightApiProvider.AIRLABS -> parseAirLabsJson(body, cleaned)
                 FlightApiProvider.AVIATIONSTACK -> parseAviationstackJson(body, cleaned)
             }
-            parsed ?: FlightLookupResult.NotFound(AirportDirectory.formatFlightNumber(cleaned))
+            if (parsed is FlightLookupResult.Success && !targetIsoDate.isNullOrBlank()) {
+                if (!parsed.flight.isOnDate(targetIsoDate)) {
+                    return@withContext FlightLookupResult.NotFound(
+                        "${AirportDirectory.formatFlightNumber(cleaned)} on ${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(targetIsoDate)}"
+                    )
+                }
+            }
+            parsed ?: FlightLookupResult.NotFound(
+                if (!targetIsoDate.isNullOrBlank()) {
+                    "${AirportDirectory.formatFlightNumber(cleaned)} on ${com.flightdecker.app.util.FlightTimeUtils.formatIsoDateShort(targetIsoDate)}"
+                } else {
+                    AirportDirectory.formatFlightNumber(cleaned)
+                }
+            )
         } catch (e: Exception) {
             FlightLookupResult.Error(e.message ?: "Network error while fetching live flight status.")
         } finally {
@@ -203,12 +220,12 @@ object FlightStatusClient {
         )
     }
 
-    fun buildPreviewFlight(query: String): Flight? {
+    fun buildPreviewFlight(query: String, targetIsoDate: String? = null): Flight? {
         val cleaned = AirportDirectory.formatFlightNumber(query)
         val now = System.currentTimeMillis()
         val h = 3_600_000L
         val m = 60_000L
-        return when (cleaned.replace(" ", "")) {
+        val base = when (cleaned.replace(" ", "")) {
             "AI919" -> Flight(
                 flightNumber = "AI 919",
                 airlineName = "Air India",
@@ -260,7 +277,29 @@ object FlightStatusClient {
                 baggageBelt = "Belt 32", status = FlightStatus.ON_TIME
             )
             else -> null
+        } ?: return null
+
+        if (targetIsoDate.isNullOrBlank()) return base
+        val parts = targetIsoDate.split("-")
+        if (parts.size != 3) return base
+        val y = parts[0].toIntOrNull() ?: return base
+        val mo = (parts[1].toIntOrNull() ?: return base) - 1
+        val d = parts[2].toIntOrNull() ?: return base
+
+        val oldCal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone(base.originTimeZone)).apply {
+            timeInMillis = base.departureTimeMillis
         }
+        val duration = base.arrivalTimeMillis - base.departureTimeMillis
+        val newDep = com.flightdecker.app.util.FlightTimeUtils.combineDateAndTimeInZone(
+            y, mo, d,
+            oldCal.get(java.util.Calendar.HOUR_OF_DAY),
+            oldCal.get(java.util.Calendar.MINUTE),
+            base.originTimeZone
+        )
+        return base.copy(
+            departureTimeMillis = newDep,
+            arrivalTimeMillis = newDep + duration
+        )
     }
 
     private fun mapStatus(raw: String?): FlightStatus = when (raw?.trim()?.lowercase()) {

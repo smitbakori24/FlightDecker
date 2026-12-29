@@ -8,6 +8,7 @@ import com.flightdecker.app.network.FlightStatusClient
 import com.flightdecker.app.util.FlightTimeUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -201,6 +202,25 @@ class FlightLogicTest {
     fun ticketParser_rejectsUnrelatedNonFlightPdf() {
         val unrelated = "Monthly electricity bill for apartment 402. Total amount due Rs 2,450 by 15 Jan 2027."
         val parsed = com.flightdecker.app.util.FlightTicketParser.parse(unrelated, "Ticket PDF")
-        org.junit.Assert.assertNull(parsed)
+        assertNull(parsed)
+    }
+
+    @Test
+    fun dateFiltering_matchesOnlySelectedDateAndShiftsPreview() {
+        val ai919Dec30 = FlightStatusClient.buildPreviewFlight("AI 919", targetIsoDate = "2026-12-30")
+        assertNotNull(ai919Dec30)
+        assertTrue(ai919Dec30!!.isOnDate("2026-12-30"))
+        org.junit.Assert.assertFalse(ai919Dec30.isOnDate("2026-12-29"))
+        org.junit.Assert.assertFalse(ai919Dec30.isOnDate("2026-12-31"))
+        assertEquals("2026-12-30", ai919Dec30.departureIsoDate())
+
+        val ai919Dec31 = FlightStatusClient.buildPreviewFlight("AI 919", targetIsoDate = "2026-12-31")
+        assertNotNull(ai919Dec31)
+        assertTrue(ai919Dec31!!.isOnDate("2026-12-31"))
+        org.junit.Assert.assertFalse(ai919Dec31.isOnDate("2026-12-30"))
+        assertEquals(215L, ai919Dec31.durationMinutes) // 3h 35m preserved across dates!
+
+        assertEquals("2026-12-31", FlightTimeUtils.addDaysToIsoDate("2026-12-30", 1))
+        assertEquals("2026-12-29", FlightTimeUtils.addDaysToIsoDate("2026-12-30", -1))
     }
 }

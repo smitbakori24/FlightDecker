@@ -179,10 +179,12 @@ object FlightWidgetHelper {
         val openAppIntent = openAppPendingIntent(context, appWidgetId + 10_000)
 
         if (flights.isEmpty()) {
-            views.setTextViewText(R.id.compact_flight_title, "Flight Decker")
+            val prefs = FlightPreferences(context)
+            val dateLabel = FlightTimeUtils.formatIsoDateShort(activeFilterDate(context))
+            views.setTextViewText(R.id.compact_flight_title, if (prefs.widgetTodayOnly) dateLabel else "Flight Decker")
             views.setTextViewText(R.id.compact_route, "")
-            views.setTextViewText(R.id.compact_status_badge, "ADD")
-            views.setTextViewText(R.id.compact_times, "Tap to add your next flight")
+            views.setTextViewText(R.id.compact_status_badge, "NONE")
+            views.setTextViewText(R.id.compact_times, nextUpcomingHint(context))
             views.setViewVisibility(R.id.compact_btn_next, View.GONE)
             views.setOnClickPendingIntent(R.id.compact_root, openAppIntent)
             manager.updateAppWidget(appWidgetId, views)
@@ -240,11 +242,37 @@ object FlightWidgetHelper {
         return manager.requestPinAppWidget(ComponentName(context, cls), null, null)
     }
 
+    private fun activeFilterDate(context: Context): String {
+        val prefs = FlightPreferences(context)
+        return prefs.widgetSelectedDate.ifBlank { FlightTimeUtils.todayIsoDateKey() }
+    }
+
     private fun orderedFlights(context: Context): List<Flight> {
         val all = FlightDatabase.getInstance(context).getAll()
         val now = System.currentTimeMillis()
+        val prefs = FlightPreferences(context)
+        if (prefs.widgetTodayOnly) {
+            val targetDate = activeFilterDate(context)
+            return all.filter { flight ->
+                flight.isOnDate(targetDate) ||
+                    (targetDate == FlightTimeUtils.todayIsoDateKey(now) &&
+                        flight.effectiveStatus(now) == FlightStatus.IN_FLIGHT)
+            }.sortedBy { it.effectiveDepartureMillis }
+        }
         val upcoming = all.filter { it.isUpcoming(now) }.sortedBy { it.effectiveDepartureMillis }
         return if (upcoming.isNotEmpty()) upcoming else all.sortedByDescending { it.effectiveDepartureMillis }
+    }
+
+    private fun nextUpcomingHint(context: Context): String {
+        val all = FlightDatabase.getInstance(context).getAll()
+        val now = System.currentTimeMillis()
+        val next = all.filter { it.effectiveDepartureMillis > now }.minByOrNull { it.effectiveDepartureMillis }
+        return if (next != null) {
+            val dateStr = FlightTimeUtils.formatDateShort(next.effectiveDepartureMillis, next.originTimeZone)
+            "Next: ${next.flightNumber} · $dateStr"
+        } else {
+            "Tap to add a flight in Flight Decker"
+        }
     }
 
     private fun selectFlight(context: Context, appWidgetId: Int): Flight? {
