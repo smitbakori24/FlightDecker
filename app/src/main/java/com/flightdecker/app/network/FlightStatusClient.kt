@@ -209,6 +209,16 @@ object FlightStatusClient {
         val h = 3_600_000L
         val m = 60_000L
         return when (cleaned.replace(" ", "")) {
+            "AI919" -> Flight(
+                flightNumber = "AI 919",
+                airlineName = "Air India",
+                originCode = "BOM", originCity = "Mumbai", originTimeZone = "Asia/Kolkata",
+                departureTimeMillis = com.flightdecker.app.util.FlightTimeUtils.combineDateAndTimeInZone(2026, 11, 30, 15, 50, "Asia/Kolkata"),
+                destCode = "DXB", destCity = "Dubai", destTimeZone = "Asia/Dubai",
+                arrivalTimeMillis = com.flightdecker.app.util.FlightTimeUtils.combineDateAndTimeInZone(2026, 11, 30, 17, 55, "Asia/Dubai"),
+                terminalDep = "2", gateDep = "", terminalArr = "1", gateArr = "",
+                status = FlightStatus.SCHEDULED
+            )
             "6E2041" -> Flight(
                 flightNumber = "6E 2041",
                 airlineName = "IndiGo",

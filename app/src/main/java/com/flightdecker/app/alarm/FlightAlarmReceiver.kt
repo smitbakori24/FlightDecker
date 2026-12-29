@@ -19,6 +19,7 @@ class FlightAlarmReceiver : BroadcastReceiver() {
             body = body,
             flightId = flightId
         )
+        com.flightdecker.app.widget.FlightWidgetHelper.updateAll(context)
     }
 
     companion object {

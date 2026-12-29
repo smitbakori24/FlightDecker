@@ -2,4 +2,8 @@
     <string name="app_name">Flight Decker</string>
     <string name="channel_alerts_name">Flight Alerts &amp; Reminders</string>
     <string name="channel_alerts_desc">High-priority alarm notifications for web check-in, airport departure, and boarding.</string>
+    <string name="widget_card_label">Flight Status Card</string>
+    <string name="widget_card_desc">Full dark flight card showing route, progress, departure &amp; arrival times, terminals, and gates.</string>
+    <string name="widget_compact_label">Flight Status Strip</string>
+    <string name="widget_compact_desc">Compact strip showing flight number, route, status badge, times, terminal, and gate.</string>
 </resources>

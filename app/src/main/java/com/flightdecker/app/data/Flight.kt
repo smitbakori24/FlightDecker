@@ -114,6 +114,25 @@ data class Flight(
             val min = 60_000L
             return listOf(
                 Flight(
+                    flightNumber = "AI 919",
+                    airlineName = "Air India",
+                    originCode = "BOM",
+                    originCity = "Mumbai",
+                    originTimeZone = "Asia/Kolkata",
+                    departureTimeMillis = com.flightdecker.app.util.FlightTimeUtils.combineDateAndTimeInZone(2026, 11, 30, 15, 50, "Asia/Kolkata"),
+                    destCode = "DXB",
+                    destCity = "Dubai",
+                    destTimeZone = "Asia/Dubai",
+                    arrivalTimeMillis = com.flightdecker.app.util.FlightTimeUtils.combineDateAndTimeInZone(2026, 11, 30, 17, 55, "Asia/Dubai"),
+                    terminalDep = "2",
+                    gateDep = "",
+                    terminalArr = "1",
+                    gateArr = "",
+                    status = FlightStatus.SCHEDULED,
+                    notes = "Sample flight (AI 919) — tap Refresh or Edit anytime",
+                    isSample = true
+                ),
+                Flight(
                     flightNumber = "6E 2041",
                     airlineName = "IndiGo",
                     originCode = "AMD",

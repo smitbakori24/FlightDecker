@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -117,6 +118,25 @@ fun FlightDetailSheet(
                         fontWeight = FontWeight.Bold,
                         color = badgeFg,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+                androidx.compose.material3.IconButton(
+                    onClick = {
+                        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(
+                                android.content.Intent.EXTRA_TEXT,
+                                com.flightdecker.app.widget.FlightWidgetHelper.formatShareText(flight, use24HourClock)
+                            )
+                        }
+                        context.startActivity(
+                            android.content.Intent.createChooser(shareIntent, "Share ${flight.flightNumber}")
+                        )
+                    }
+                ) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Rounded.Share,
+                        contentDescription = "Share flight"
                     )
                 }
             }
@@ -240,7 +260,14 @@ fun FlightDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 InfoTile("ARR TERM", flight.terminalArr.ifBlank { "—" }, Modifier.weight(1f))
+                InfoTile("ARR GATE", flight.gateArr.ifBlank { "—" }, Modifier.weight(1f))
                 InfoTile("BAGGAGE", flight.baggageBelt.ifBlank { "—" }, Modifier.weight(1f))
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),

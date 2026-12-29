@@ -4,26 +4,28 @@
 
 ## Download / Installable APK
 
-- **Direct APK Download:** [FlightDecker-v1.0.0.apk](https://github.com/smitbakori24/FlightDecker/raw/main/releases/FlightDecker-v1.0.0.apk)
-- **GitHub Release:** https://github.com/smitbakori24/FlightDecker/releases/tag/v1.0.0
+- **Direct APK Download (Latest v1.2.0):** [FlightDecker-v1.2.0.apk](https://github.com/smitbakori24/FlightDecker/raw/main/releases/FlightDecker-v1.2.0.apk)
+- **GitHub Release:** https://github.com/smitbakori24/FlightDecker/releases/tag/v1.2.0
 - **Package ID:** `com.flightdecker.app`
-- **Version:** `1.0.0` (`versionCode = 1`)
+- **Version:** `1.2.0` (`versionCode = 3`)
 - **Compatibility:** Android 8.0 (`minSdk 26`) through Android 15 (`targetSdk 35`)
-- **SHA-256:** `d30e51c07fd3d6cf188f8e9f7a495dcb9705dfbd6f315cf17349773cfcb1fdec`
+- **Size:** ~67 MB (includes bundled offline PDFBox + ML Kit OCR for all CPU architectures)
+- **SHA-256:** `59a204758dc9c148afe40c204f2c0f1ce6dbad79885708c0dd5cac8ba187ebb2`
 
 ### How to Install on Android
 1. Tap the **Direct APK Download** link above on your phone.
-2. Open `FlightDecker-v1.0.0.apk` and allow **Install unknown apps** if prompted.
+2. Open `FlightDecker-v1.2.0.apk` and allow **Install unknown apps** if prompted.
 3. Grant **Notifications** and **Exact Alarms** in **Settings** so check-in, leave-for-airport, and boarding alerts fire right on time.
-4. *(Optional)* In **Settings → Live Flight API**, paste a free API key from **airlabs.co** (HTTPS) or **aviationstack.com** to fetch real-time delays, terminals, gates, and baggage belts for any flight worldwide.
+4. *(Optional)* Pin the **Full Card** or **Compact Strip** widget directly from **Settings → Home Screen Widgets**.
+5. *(Optional)* In **Settings → Live Flight API**, paste a free API key from **airlabs.co** (HTTPS) or **aviationstack.com** to fetch real-time delays, terminals, and gates.
 
 ## Key Features
-- **Boarding-Pass Flight Board:** Hero card for your next flight, live route progress arc with moving aircraft icon, `+1d` overnight indicator, and Upcoming / Past tabs.
-- **65+ Built-in Airports & Airlines:** Strong India + global hub coverage (`DEL`, `BOM`, `BLR`, `AMD`, `HYD`, `MAA`, `CCU`, `DXB`, `SIN`, `LHR`, `JFK`, `SFO`, etc.) with exact IANA timezones and airline auto-detection (`6E`, `AI`, `EK`, `SQ`, `BA`, etc.).
+- **Offline Ticket PDF & Screenshot Import:** Tap **Import PDF** or **Scan Image** (or share any airline ticket PDF/screenshot from Gmail, WhatsApp, or Files straight into Flight Decker) to auto-extract flight #, route, date/time, terminal, gate, seat, PNR, and belt — rendered in the dark Google-style flight status card.
+- **Google-Style Home Screen Widgets:** Both a **4×3 Full Flight Card** (`BOM ✈──3h 35m── DXB`, departure/arrival times, terminals, gates, progress, Refresh / Next / Share) and a **4×1 Compact Strip**.
+- **65+ Built-in Airports & Airlines:** Strong India + global hub coverage with exact IANA timezones and airline auto-detection.
 - **Dual Timezone Clocks:** Shows departure and arrival in each airport's local timezone plus your device time whenever they differ.
-- **Alarm-Style Smart Alerts:** Exact `AlarmManager.setAlarmClock()` reminders for **24h Web Check-in**, **3h Leave for Airport**, and **45m Boarding Soon** — surviving reboots and timezone changes. Includes a **Send Test Flight Alert (5 sec)** button.
-- **Live Flight Search:** Search by flight number (with instant demo previews for `6E 2041`, `AI 101`, `EK 541`, and `SQ 423` even without an API key) and save directly to **My Flights**.
-- **Trip Essentials:** Terminal, gate, seat, baggage belt, notes, delay tracking, and **one-tap Copy PNR**.
+- **Alarm-Style Smart Alerts:** Exact `AlarmManager.setAlarmClock()` reminders for **24h Web Check-in**, **3h Leave for Airport**, and **45m Boarding Soon** — surviving reboots and timezone changes.
+- **Live Flight Search:** Search by flight number (with instant previews for `AI 919`, `6E 2041`, `AI 101`, `EK 541`, `SQ 423`) and save directly to **My Flights**.
 
 ## Build & Test Locally
 

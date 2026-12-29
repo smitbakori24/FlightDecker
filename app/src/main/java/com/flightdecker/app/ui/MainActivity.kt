@@ -39,18 +39,23 @@ import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
@@ -65,6 +70,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -97,24 +103,55 @@ import com.flightdecker.app.network.FlightStatusClient
 import com.flightdecker.app.ui.components.FlightCard
 import com.flightdecker.app.ui.components.FlightDetailSheet
 import com.flightdecker.app.ui.components.FlightEditorSheet
+import com.flightdecker.app.ui.components.GoogleStyleFlightCard
 import com.flightdecker.app.ui.theme.FlightDeckerTheme
 import com.flightdecker.app.ui.theme.StatusAmber
 import com.flightdecker.app.ui.theme.StatusGreen
+import com.flightdecker.app.util.ParsedTicketResult
+import com.flightdecker.app.util.TicketImportHelper
+import com.flightdecker.app.util.TicketImportOutcome
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var pendingImport by mutableStateOf<Pair<Uri, String>?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        captureImportIntent(intent)
         val app = application as FlightDeckerApp
         setContent {
             FlightDeckerTheme {
                 FlightDeckerRoot(
                     database = app.database,
-                    preferences = app.preferences
+                    preferences = app.preferences,
+                    pendingImport = pendingImport,
+                    onConsumeImport = { pendingImport = null }
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureImportIntent(intent)
+    }
+
+    private fun captureImportIntent(intent: Intent?) {
+        if (intent == null) return
+        val mime = intent.type.orEmpty().lowercase()
+        val uri: Uri? = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            else -> null
+        }
+        if (uri != null && (mime.contains("pdf") || mime.startsWith("image/") || uri.toString().lowercase().endsWith(".pdf"))) {
+            pendingImport = uri to mime
         }
     }
 }
@@ -125,10 +162,13 @@ private enum class DeckTab(val label: String) {
     SETTINGS("Settings")
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FlightDeckerRoot(
     database: FlightDatabase,
-    preferences: FlightPreferences
+    preferences: FlightPreferences,
+    pendingImport: Pair<Uri, String>?,
+    onConsumeImport: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -147,6 +187,52 @@ private fun FlightDeckerRoot(
     var isRefreshingDetail by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
     var editingFlight by remember { mutableStateOf<Flight?>(null) }
+    var isImporting by remember { mutableStateOf(false) }
+    var importedTicket by remember { mutableStateOf<ParsedTicketResult?>(null) }
+
+    val handleImportUri: (Uri, String) -> Unit = { uri, mime ->
+        isImporting = true
+        scope.launch {
+            val isPdf = mime.contains("pdf") || uri.toString().lowercase().endsWith(".pdf")
+            val outcome = if (isPdf) {
+                TicketImportHelper.importFromPdf(context, uri)
+            } else {
+                TicketImportHelper.importFromImage(context, uri)
+            }
+            isImporting = false
+            when (outcome) {
+                is TicketImportOutcome.Success -> importedTicket = outcome.result
+                is TicketImportOutcome.Error -> snackbarHostState.showSnackbar(
+                    outcome.message,
+                    duration = SnackbarDuration.Long
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(pendingImport) {
+        if (pendingImport != null) {
+            val (uri, mime) = pendingImport
+            onConsumeImport()
+            handleImportUri(uri, mime)
+        }
+    }
+
+    val pdfPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            handleImportUri(uri, "application/pdf")
+        }
+    }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            handleImportUri(uri, "image/*")
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -240,6 +326,12 @@ private fun FlightDeckerRoot(
                     onAddFlightClick = {
                         editingFlight = null
                         showEditor = true
+                    },
+                    onImportPdf = {
+                        pdfPickerLauncher.launch(arrayOf("application/pdf"))
+                    },
+                    onScanImage = {
+                        imagePickerLauncher.launch("image/*")
                     }
                 )
 
@@ -397,6 +489,138 @@ private fun FlightDeckerRoot(
             }
         )
     }
+
+    if (isImporting) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Text("Reading flight ticket...", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+
+    importedTicket?.let { parsed ->
+        ModalBottomSheet(
+            onDismissRequest = { importedTicket = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp)
+            ) {
+                Text(
+                    text = "Imported from ${parsed.sourceLabel}",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Review your flight card below before saving.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Exact dark Google-style flight status card matching the reference screenshot
+                GoogleStyleFlightCard(
+                    flight = parsed.flight,
+                    nowMillis = nowMillis,
+                    use24HourClock = use24HourClock,
+                    footerLabel = "Local airport times · Extracted offline from ${parsed.sourceLabel}"
+                )
+
+                if (parsed.detectedFields.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        parsed.detectedFields.forEach { tag ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = StatusGreen.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "✓ $tag",
+                                    color = StatusGreen,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (parsed.warnings.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            parsed.warnings.forEach { note ->
+                                Text(
+                                    text = "• $note",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            editingFlight = parsed.flight
+                            importedTicket = null
+                            showEditor = true
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(50.dp)
+                    ) {
+                        Text("Edit Details")
+                    }
+                    Button(
+                        onClick = {
+                            val saved = database.insert(parsed.flight)
+                            FlightAlarmScheduler.scheduleForFlight(context, saved)
+                            importedTicket = null
+                            currentTab = 0
+                            boardSubTab = 0
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    "Saved ${saved.flightNumber} & updated your Home Screen Widget!"
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1.4f).height(50.dp)
+                    ) {
+                        Text("Save Flight", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -410,13 +634,15 @@ private fun FlightBoardScreen(
     hasSamples: Boolean,
     onClearSamples: () -> Unit,
     onFlightClick: (Flight) -> Unit,
-    onAddFlightClick: () -> Unit
+    onAddFlightClick: () -> Unit,
+    onImportPdf: () -> Unit,
+    onScanImage: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -440,6 +666,34 @@ private fun FlightBoardScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Clear demo")
                 }
+            }
+        }
+
+        // One-tap Import Ticket PDF / Scan Screenshot bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = onImportPdf,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).height(44.dp)
+            ) {
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Import PDF", fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = onScanImage,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).height(44.dp)
+            ) {
+                Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Scan Image", fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
 
@@ -606,7 +860,7 @@ private fun LiveSearchScreen(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("6E 2041", "AI 101", "EK 541", "SQ 423").forEach { code ->
+            listOf("AI 919", "6E 2041", "AI 101", "EK 541", "SQ 423").forEach { code ->
                 FilterChip(
                     selected = query.equals(code, ignoreCase = true),
                     onClick = { runSearch(code) },
@@ -641,12 +895,11 @@ private fun LiveSearchScreen(
                         }
                     }
                 }
-                FlightCard(
+                GoogleStyleFlightCard(
                     flight = r.flight,
                     nowMillis = nowMillis,
                     use24HourClock = use24HourClock,
-                    highlighted = true,
-                    onClick = {}
+                    footerLabel = if (r.isPreview) "Showing local airport times · Preview data" else "Showing local airport times · Live API"
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(
@@ -840,6 +1093,56 @@ private fun SettingsScreen(
             modifier = Modifier.fillMaxWidth().height(46.dp)
         ) {
             Text("Add Sample Flights (Demo)")
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text("Home Screen Widgets", style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Pin a Google-style dark flight status card (BOM → DXB, terminals, gates, times & live progress) directly to your Android home screen.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = {
+                    val ok = com.flightdecker.app.widget.FlightWidgetHelper.requestPinWidget(context, compact = false)
+                    if (!ok) {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Long-press your home screen → Widgets → Flight Decker",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).height(46.dp)
+            ) {
+                Text("Add Full Card", fontWeight = FontWeight.SemiBold)
+            }
+            OutlinedButton(
+                onClick = {
+                    val ok = com.flightdecker.app.widget.FlightWidgetHelper.requestPinWidget(context, compact = true)
+                    if (!ok) {
+                        android.widget.Toast.makeText(
+                            context,
+                            "Long-press your home screen → Widgets → Flight Decker",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).height(46.dp)
+            ) {
+                Text("Compact Strip")
+            }
         }
     }
 }

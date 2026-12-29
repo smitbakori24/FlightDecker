@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.flightdecker.app.widget.FlightWidgetHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,12 +13,13 @@ import kotlinx.coroutines.flow.asStateFlow
 class FlightDatabase private constructor(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
+    private val appContext = context.applicationContext
     private val lock = Any()
     private val _flights = MutableStateFlow<List<Flight>>(emptyList())
     val flights: StateFlow<List<Flight>> = _flights.asStateFlow()
 
     init {
-        refreshFlow()
+        _flights.value = getAll()
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -138,6 +140,10 @@ class FlightDatabase private constructor(context: Context) :
 
     fun refreshFlow() {
         _flights.value = getAll()
+        try {
+            FlightWidgetHelper.updateAll(appContext)
+        } catch (_: Exception) {
+        }
     }
 
     private fun Flight.toContentValues(): ContentValues = ContentValues().apply {

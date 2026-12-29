@@ -108,6 +108,7 @@ fun FlightEditorSheet(
     var terminalDep by remember(editingFlight) { mutableStateOf(editingFlight?.terminalDep ?: "") }
     var gateDep by remember(editingFlight) { mutableStateOf(editingFlight?.gateDep ?: "") }
     var terminalArr by remember(editingFlight) { mutableStateOf(editingFlight?.terminalArr ?: "") }
+    var gateArr by remember(editingFlight) { mutableStateOf(editingFlight?.gateArr ?: "") }
     var baggageBelt by remember(editingFlight) { mutableStateOf(editingFlight?.baggageBelt ?: "") }
     var seat by remember(editingFlight) { mutableStateOf(editingFlight?.seat ?: "") }
     var pnr by remember(editingFlight) { mutableStateOf(editingFlight?.pnr ?: "") }
@@ -322,18 +323,17 @@ fun FlightEditorSheet(
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = pnr,
-                    onValueChange = { pnr = it.uppercase() },
-                    label = { Text("PNR / Ref") },
-                    placeholder = { Text("K7M2QP") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1.2f)
-                )
-                OutlinedTextField(
                     value = terminalArr,
                     onValueChange = { terminalArr = it },
                     label = { Text("Arr Term") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = gateArr,
+                    onValueChange = { gateArr = it },
+                    label = { Text("Arr Gate") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
@@ -350,6 +350,15 @@ fun FlightEditorSheet(
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
+                    value = pnr,
+                    onValueChange = { pnr = it.uppercase() },
+                    label = { Text("PNR / Ref") },
+                    placeholder = { Text("K7M2QP") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1.2f)
+                )
+                OutlinedTextField(
                     value = depDelay,
                     onValueChange = { depDelay = it.filter { ch -> ch.isDigit() } },
                     label = { Text("Delay (min)") },
@@ -358,6 +367,9 @@ fun FlightEditorSheet(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
@@ -365,7 +377,7 @@ fun FlightEditorSheet(
                     placeholder = { Text("Passport, lounge, cab...") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(2f)
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -450,6 +462,7 @@ fun FlightEditorSheet(
                             terminalDep = terminalDep.trim(),
                             gateDep = gateDep.trim(),
                             terminalArr = terminalArr.trim(),
+                            gateArr = gateArr.trim(),
                             baggageBelt = baggageBelt.trim(),
                             seat = seat.trim().uppercase(),
                             pnr = pnr.trim().uppercase(),

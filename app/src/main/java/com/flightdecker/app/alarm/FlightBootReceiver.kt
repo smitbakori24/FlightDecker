@@ -17,6 +17,7 @@ class FlightBootReceiver : BroadcastReceiver() {
         )
         if (action in relevant) {
             FlightAlarmScheduler.rescheduleAll(context)
+            com.flightdecker.app.widget.FlightWidgetHelper.updateAll(context)
         }
     }
 }

@@ -128,4 +128,79 @@ class FlightLogicTest {
         assertEquals("44", flight.gateDep)
         assertEquals("7", flight.baggageBelt)
     }
+
+    @Test
+    fun ai919WidgetShareText_formatsExactTimesAndTerminals() {
+        val ai919 = FlightStatusClient.buildPreviewFlight("AI 919")
+        assertNotNull(ai919)
+        assertEquals(215L, ai919!!.durationMinutes) // 3h 35m (15:50 IST -> 17:55 GST)
+        assertEquals("3h 35m", FlightTimeUtils.formatDurationMinutes(ai919.durationMinutes))
+
+        val shared = com.flightdecker.app.widget.FlightWidgetHelper.formatShareText(ai919, use24h = false)
+        assertTrue(shared.contains("Air India AI 919"))
+        assertTrue(shared.contains("BOM"))
+        assertTrue(shared.contains("DXB"))
+        assertTrue(shared.contains("Term 2"))
+        assertTrue(shared.contains("Term 1"))
+        assertTrue(shared.contains("3:50 PM"))
+        assertTrue(shared.contains("5:55 PM"))
+    }
+
+    @Test
+    fun ticketParser_parsesAirIndiaAi919PdfText() {
+        val sampleTicket = """
+            Air India E-Ticket Receipt
+            PNR: A9K4TZ
+            Flight: AI 919
+            Route: BOM -> DXB
+            Date: 30 Dec 2026
+            Departure: 3:50 PM  Terminal 2  Gate 44
+            Arrival: 5:55 PM  Terminal 1
+            Seat: 18A
+        """.trimIndent()
+        val parsed = com.flightdecker.app.util.FlightTicketParser.parse(sampleTicket, "Ticket PDF")
+        assertNotNull(parsed)
+        val flight = parsed!!.flight
+        assertEquals("AI 919", flight.flightNumber)
+        assertEquals("Air India", flight.airlineName)
+        assertEquals("BOM", flight.originCode)
+        assertEquals("DXB", flight.destCode)
+        assertEquals("2", flight.terminalDep)
+        assertEquals("1", flight.terminalArr)
+        assertEquals("44", flight.gateDep)
+        assertEquals("18A", flight.seat)
+        assertEquals("A9K4TZ", flight.pnr)
+        assertEquals(215L, flight.durationMinutes) // 3h 35m exact across IST -> GST!
+    }
+
+    @Test
+    fun ticketParser_parsesIndiGoMakeMyTripAndHandlesOvernight() {
+        val sampleTicket = """
+            MakeMyTrip Flight Confirmation
+            Booking ID: MMT82XQ
+            IndiGo 6E-2041
+            Ahmedabad (AMD) to New Delhi (DEL)
+            31 Dec 2026
+            23:30  T1
+            01:10  T2  Seat 12F
+        """.trimIndent()
+        val parsed = com.flightdecker.app.util.FlightTicketParser.parse(sampleTicket, "Ticket PDF")
+        assertNotNull(parsed)
+        val flight = parsed!!.flight
+        assertEquals("6E 2041", flight.flightNumber)
+        assertEquals("IndiGo", flight.airlineName)
+        assertEquals("AMD", flight.originCode)
+        assertEquals("DEL", flight.destCode)
+        assertEquals(100L, flight.durationMinutes) // 1h 40m overnight!
+        assertEquals(1, flight.dayOffset)
+        assertEquals("12F", flight.seat)
+        assertEquals("MMT82XQ", flight.pnr)
+    }
+
+    @Test
+    fun ticketParser_rejectsUnrelatedNonFlightPdf() {
+        val unrelated = "Monthly electricity bill for apartment 402. Total amount due Rs 2,450 by 15 Jan 2027."
+        val parsed = com.flightdecker.app.util.FlightTicketParser.parse(unrelated, "Ticket PDF")
+        org.junit.Assert.assertNull(parsed)
+    }
 }
