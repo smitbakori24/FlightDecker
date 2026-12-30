@@ -50,7 +50,7 @@ import java.util.TimeZone
 @Composable
 fun statusColors(status: FlightStatus): Pair<Color, Color> = when (status) {
     FlightStatus.ON_TIME, FlightStatus.LANDED -> Color(0xFF4ADE80).copy(alpha = 0.16f) to Color(0xFF4ADE80)
-    FlightStatus.IN_FLIGHT -> Color(0xFF38BDF8).copy(alpha = 0.18f) to Color(0xFF38BDF8)
+    FlightStatus.IN_FLIGHT -> Color.White.copy(alpha = 0.16f) to Color.White
     FlightStatus.BOARDING, FlightStatus.DELAYED -> Color(0xFFFBBF24).copy(alpha = 0.18f) to Color(0xFFFBBF24)
     FlightStatus.CANCELLED -> Color(0xFFF87171).copy(alpha = 0.18f) to Color(0xFFF87171)
     FlightStatus.SCHEDULED -> MaterialTheme.colorScheme.surfaceVariant to Color.White

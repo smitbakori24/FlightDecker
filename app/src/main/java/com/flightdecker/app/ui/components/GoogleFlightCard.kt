@@ -44,7 +44,7 @@ private val GoogleTextPrimary = Color.White
 private val GoogleTextMuted = Color(0xFFF1F5F9)
 private val GoogleGreen = Color(0xFF4ADE80)
 private val GoogleAmber = Color(0xFFFBBF24)
-private val GoogleBlue = Color(0xFF38BDF8)
+private val GoogleBlue = Color.White
 private val GoogleRed = Color(0xFFF87171)
 
 @Composable

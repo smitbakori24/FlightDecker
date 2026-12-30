@@ -291,7 +291,7 @@ object FlightWidgetHelper {
         FlightStatus.SCHEDULED, FlightStatus.ON_TIME, FlightStatus.LANDED ->
             R.drawable.bg_widget_badge_green to Color.parseColor("#4ADE80")
         FlightStatus.IN_FLIGHT ->
-            R.drawable.bg_widget_badge_blue to Color.parseColor("#38BDF8")
+            R.drawable.bg_widget_badge_blue to Color.WHITE
         FlightStatus.BOARDING, FlightStatus.DELAYED ->
             R.drawable.bg_widget_badge_amber to Color.parseColor("#FBBF24")
         FlightStatus.CANCELLED ->

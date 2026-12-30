@@ -4,15 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Bold Travel Red gradient-style backdrop -->
     <path
-        android:fillColor="#B91C1C"
+        android:fillColor="#E60023"
         android:pathData="M0,0h108v108h-108z" />
-    <path
-        android:fillColor="#DC2626"
-        android:pathData="M0,0h108v68 C74,88 32,54 0,80z" />
-    <path
-        android:fillColor="#EF4444"
-        android:fillAlpha="0.55"
-        android:pathData="M0,0h108v38 C76,56 38,24 0,46z" />
 </vector>
