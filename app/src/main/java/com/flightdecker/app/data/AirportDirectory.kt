@@ -151,6 +151,89 @@ object AirportDirectory {
         ).take(limit)
     }
 
+    private val cityAliases: Map<String, String> = mapOf(
+        "NEW DELHI" to "DEL",
+        "DELHI" to "DEL",
+        "MUMBAI" to "BOM",
+        "BOMBAY" to "BOM",
+        "BENGALURU" to "BLR",
+        "BANGALORE" to "BLR",
+        "CHENNAI" to "MAA",
+        "MADRAS" to "MAA",
+        "KOLKATA" to "CCU",
+        "CALCUTTA" to "CCU",
+        "HYDERABAD" to "HYD",
+        "AHMEDABAD" to "AMD",
+        "KOCHI" to "COK",
+        "COCHIN" to "COK",
+        "PUNE" to "PNQ",
+        "JAIPUR" to "JAI",
+        "LUCKNOW" to "LKO",
+        "SRINAGAR" to "SXR",
+        "TRIVANDRUM" to "TRV",
+        "THIRUVANANTHAPURAM" to "TRV",
+        "VARANASI" to "VNS",
+        "CHANDIGARH" to "IXC",
+        "GUWAHATI" to "GAU",
+        "DUBAI" to "DXB",
+        "ABU DHABI" to "AUH",
+        "SHARJAH" to "SHJ",
+        "DOHA" to "DOH",
+        "MUSCAT" to "MCT",
+        "KUWAIT" to "KWI",
+        "JEDDAH" to "JED",
+        "RIYADH" to "RUH",
+        "COLOMBO" to "CMB",
+        "MALE" to "MLE",
+        "KATHMANDU" to "KTM",
+        "DHAKA" to "DAC",
+        "SINGAPORE" to "SIN",
+        "KUALA LUMPUR" to "KUL",
+        "BANGKOK" to "BKK",
+        "PHUKET" to "HKT",
+        "BALI" to "DPS",
+        "HONG KONG" to "HKG",
+        "TOKYO" to "HND",
+        "SEOUL" to "ICN",
+        "SYDNEY" to "SYD",
+        "MELBOURNE" to "MEL",
+        "LONDON" to "LHR",
+        "PARIS" to "CDG",
+        "FRANKFURT" to "FRA",
+        "MUNICH" to "MUC",
+        "AMSTERDAM" to "AMS",
+        "ZURICH" to "ZRH",
+        "MILAN" to "MXP",
+        "ROME" to "FCO",
+        "ISTANBUL" to "IST",
+        "NEW YORK" to "JFK",
+        "NEWARK" to "EWR",
+        "CHICAGO" to "ORD",
+        "SAN FRANCISCO" to "SFO",
+        "LOS ANGELES" to "LAX",
+        "TORONTO" to "YYZ",
+        "VANCOUVER" to "YVR"
+    )
+
+    fun findAirportsByCityInOrder(text: String): List<Airport> {
+        val upper = text.uppercase()
+        val hits = mutableListOf<Pair<Int, Airport>>()
+        val sortedAliases = cityAliases.entries.sortedByDescending { it.key.length }
+        val occupied = mutableListOf<IntRange>()
+
+        for ((alias, code) in sortedAliases) {
+            val airport = findByCode(code) ?: continue
+            val regex = Regex("""\b${Regex.escape(alias)}\b""")
+            for (m in regex.findAll(upper)) {
+                val range = m.range
+                if (occupied.any { it.first <= range.last && range.first <= it.last }) continue
+                occupied.add(range)
+                hits.add(range.first to airport)
+            }
+        }
+        return hits.sortedBy { it.first }.map { it.second }
+    }
+
     fun extractAirlineCode(flightNumber: String): String {
         val cleaned = flightNumber.trim().uppercase().replace(" ", "")
         return cleaned.take(2).takeIf { it.length == 2 && it.any { ch -> ch.isLetter() } }.orEmpty()

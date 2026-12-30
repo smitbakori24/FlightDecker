@@ -4,17 +4,17 @@
 
 ## Download / Installable APK
 
-- **Direct APK Download (Latest v1.4.0):** [FlightDecker-v1.4.0.apk](https://github.com/smitbakori24/FlightDecker/raw/main/releases/FlightDecker-v1.4.0.apk)
-- **GitHub Release:** https://github.com/smitbakori24/FlightDecker/releases/tag/v1.4.0
+- **Direct APK Download (Latest v1.5.0):** [FlightDecker-v1.5.0.apk](https://github.com/smitbakori24/FlightDecker/raw/main/releases/FlightDecker-v1.5.0.apk)
+- **GitHub Release:** https://github.com/smitbakori24/FlightDecker/releases/tag/v1.5.0
 - **Package ID:** `com.flightdecker.app`
-- **Version:** `1.4.0` (`versionCode = 5`)
+- **Version:** `1.5.0` (`versionCode = 6`)
 - **Compatibility:** Android 8.0 (`minSdk 26`) through Android 15 (`targetSdk 35`)
 - **Size:** ~67 MB (includes bundled offline PDFBox + ML Kit OCR for all CPU architectures)
-- **SHA-256:** `dd324743b2d224fee606cf41a461e6d123099a440ee76f5cf2b9a82507360b2b`
+- **SHA-256:** `90e0d4056be88d18321e0d175fd55331be21b0085853744583bbf95adc394f1c`
 
 ### How to Install on Android
 1. Tap the **Direct APK Download** link above on your phone.
-2. Open `FlightDecker-v1.4.0.apk` and allow **Install unknown apps** if prompted.
+2. Open `FlightDecker-v1.5.0.apk` and allow **Install unknown apps** if prompted.
 3. Grant **Notifications** and **Exact Alarms** in **Settings** so check-in, leave-for-airport, and boarding alerts fire right on time.
 4. *(Optional)* Pin the **Full Card** or **Compact Strip** widget directly from **Settings → Home Screen Widgets**.
 5. *(Optional)* In **Settings → Live Flight API**, paste a free API key from **airlabs.co** (HTTPS) or **aviationstack.com** to fetch real-time delays, terminals, and gates.

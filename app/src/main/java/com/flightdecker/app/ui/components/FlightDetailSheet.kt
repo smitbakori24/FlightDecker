@@ -57,6 +57,8 @@ fun FlightDetailSheet(
     nowMillis: Long,
     use24HourClock: Boolean,
     isRefreshing: Boolean,
+    relatedFlights: List<Flight> = emptyList(),
+    onOpenFlight: (Flight) -> Unit = {},
     onRefreshLive: () -> Unit,
     onToggleAlert: (checkIn: Boolean, leave3h: Boolean, boarding: Boolean) -> Unit,
     onEdit: () -> Unit,
@@ -309,6 +311,58 @@ fun FlightDetailSheet(
                         Text("NOTES", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(flight.notes, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+
+            if (relatedFlights.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = if (flight.pnr.isNotBlank()) "Other flights in booking ${flight.pnr}" else "Other flights in this trip",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                relatedFlights.forEach { other ->
+                    val role = when {
+                        other.notes.contains("Return", ignoreCase = true) -> "Return"
+                        other.notes.contains("Outbound", ignoreCase = true) -> "Outbound"
+                        else -> "Leg"
+                    }
+                    Surface(
+                        onClick = { onOpenFlight(other) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "$role: ${other.flightNumber} • ${other.originCode} → ${other.destCode}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = FlightTimeUtils.formatDateShort(other.effectiveDepartureMillis, other.originTimeZone) +
+                                        " · " +
+                                        (if (use24HourClock) FlightTimeUtils.formatClock(other.effectiveDepartureMillis, other.originTimeZone)
+                                        else FlightTimeUtils.formatClock12h(other.effectiveDepartureMillis, other.originTimeZone)),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                            Text(
+                                text = "View →",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }

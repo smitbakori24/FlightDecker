@@ -330,11 +330,20 @@ fun FlightCard(
                 }
             }
 
-            // Metadata pills (Terminal / Gate / Seat / PNR / Baggage)
+            // Metadata pills (Outbound/Return / Terminal / Gate / Seat / PNR / Baggage)
             val pills = buildList {
+                when {
+                    flight.notes.contains("Outbound", ignoreCase = true) ->
+                        add(Triple(Icons.Rounded.Flight, "Outbound", true))
+                    flight.notes.contains("Return", ignoreCase = true) ->
+                        add(Triple(Icons.Rounded.Flight, "Return", true))
+                }
                 if (flight.terminalDep.isNotBlank() || flight.gateDep.isNotBlank()) {
+                    val termLabel = flight.terminalDep.trim().takeIf { it.isNotBlank() }?.let { raw ->
+                        if (raw.startsWith("T", ignoreCase = true)) "Term ${raw.drop(1)}" else "Term $raw"
+                    }
                     val label = listOfNotNull(
-                        flight.terminalDep.takeIf { it.isNotBlank() },
+                        termLabel,
                         flight.gateDep.takeIf { it.isNotBlank() }?.let { "Gate $it" }
                     ).joinToString(" • ")
                     add(Triple(Icons.Rounded.MeetingRoom, label, false))

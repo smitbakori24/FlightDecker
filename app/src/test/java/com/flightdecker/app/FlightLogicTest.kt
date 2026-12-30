@@ -354,4 +354,89 @@ class FlightLogicTest {
         assertEquals("Return 2/2", result.segments[3].roleLabel)
         assertEquals(130L, result.segments[3].layoverMinutesBefore) // 2h 10m at DEL
     }
+
+    @Test
+    fun ticketParser_parsesAnonymizedSabreAirIndiaRoundTripReceipt() {
+        val pdfText = """
+            eTicket Receipt
+            RESERVATION CODE ABC123
+            ISSUE DATE 25 Nov 26
+            ISSUING AGENT LOCATION AHMEDABAD, IN
+
+            Itinerary Details
+            TRAVEL DATE AIRLINE DEPARTURE ARRIVAL OTHER NOTES
+            23 Jan 27 AIR INDIA LTD. MUMBAI, INDIA DUBAI, UNITED ARAB EMI Airline Reservation Code 5XYZ99
+            AI 919 Cabin ECONOMY / V
+            Operated by: Time Time Seat Number CHECK-IN REQUIRED
+            AIR INDIA LTD. 15:50 17:55 Baggage Allowance 25K
+            Terminal Terminal Booking Status CONFIRMED
+            TERMINAL 2 DOM AND INTL TERMINAL 1 Not Valid Before 23 JAN 27
+            Not Valid After 23 JAN 27
+            Est. emission 121.14 KG CO2
+            This is not a boarding pass
+
+            Departure: 28 Jan 27 AIR INDIA LTD. DUBAI, UNITED ARAB EMI MUMBAI, INDIA Airline Reservation Code 5XYZ99
+            Arrival: 29 Jan 27 AI 984 Cabin ECONOMY / W
+            Operated by: Time Time Seat Number CHECK-IN REQUIRED
+            AIR INDIA LTD. 23:40 04:30 Baggage Allowance 25K
+            Terminal Terminal Booking Status CONFIRMED
+            TERMINAL 1 TERMINAL 2 DOM AND INTL Not Valid Before 28 JAN 27
+            Not Valid After 28 JAN 27
+            This is not a boarding pass
+
+            AI AIR INDIA LTD. Contact (MUMBAI, INDIA) — 00000000
+            Payment/Fare Details
+            Fare Calculation Line BOM AI DXB Q1.03 128.85AI BOM Q2.66
+            DATA PROTECTION NOTICE
+        """.trimIndent()
+
+        val result = com.flightdecker.app.util.FlightTicketParser.parseAll(pdfText, "Ticket PDF")
+        assertNotNull(result)
+        assertEquals(com.flightdecker.app.util.TripType.ROUND_TRIP, result!!.tripType)
+        assertEquals(2, result.segments.size)
+
+        val out = result.segments[0]
+        assertEquals("Outbound", out.roleLabel)
+        assertEquals("AI 919", out.flight.flightNumber)
+        assertEquals("Air India", out.flight.airlineName)
+        assertEquals("BOM", out.flight.originCode)
+        assertEquals("DXB", out.flight.destCode)
+        assertEquals("2027-01-23", out.flight.departureIsoDate())
+        assertEquals("15:50", FlightTimeUtils.formatClock(out.flight.departureTimeMillis, "Asia/Kolkata"))
+        assertEquals("17:55", FlightTimeUtils.formatClock(out.flight.arrivalTimeMillis, "Asia/Dubai"))
+        assertEquals(215L, out.flight.durationMinutes) // 3h 35m exact!
+        assertEquals("2", out.flight.terminalDep)
+        assertEquals("1", out.flight.terminalArr)
+        assertEquals("5XYZ99", out.flight.pnr)
+
+        val ret = result.segments[1]
+        assertEquals("Return", ret.roleLabel)
+        assertEquals("AI 984", ret.flight.flightNumber)
+        assertEquals("DXB", ret.flight.originCode)
+        assertEquals("BOM", ret.flight.destCode)
+        assertEquals("2027-01-28", ret.flight.departureIsoDate())
+        assertEquals("23:40", FlightTimeUtils.formatClock(ret.flight.departureTimeMillis, "Asia/Dubai"))
+        assertEquals("04:30", FlightTimeUtils.formatClock(ret.flight.arrivalTimeMillis, "Asia/Kolkata"))
+        assertEquals(200L, ret.flight.durationMinutes) // 3h 20m exact (23:40 GST -> 04:30+1 IST)!
+        assertEquals(1, ret.flight.dayOffset)
+        assertEquals("1", ret.flight.terminalDep)
+        assertEquals("2", ret.flight.terminalArr)
+        assertEquals("5XYZ99", ret.flight.pnr)
+    }
+
+    @Test
+    fun ticketParser_rejectsStrayArrivalDateMoreThan24HoursLater() {
+        val text = """
+            Air India AI 919
+            BOM -> DXB
+            23 Jan 2027
+            15:50
+            28 Jan 2027
+            17:55
+        """.trimIndent()
+        val parsed = com.flightdecker.app.util.FlightTicketParser.parse(text, "Ticket PDF")
+        assertNotNull(parsed)
+        assertEquals(215L, parsed!!.flight.durationMinutes) // NOT 100+ hours!
+        assertEquals(0, parsed.flight.dayOffset)
+    }
 }

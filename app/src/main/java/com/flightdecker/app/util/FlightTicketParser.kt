@@ -60,7 +60,8 @@ object FlightTicketParser {
         "BOARD", "SELECT", "INDIAN", "AIRLIN", "PLEASE", "DETAIL", "DETAILS",
         "REPORT", "RETURN", "ORIGIN", "DEPART", "ARRIVE", "CHANGE", "CONFIRM",
         "TRAVEL", "WINDOW", "NORMAL", "ISSUED", "AMOUNT", "TOTALS", "SUMMARY",
-        "RECEIPT", "ITINERARY", "SECTOR", "OPTION", "OUTBOND", "INBOUND", "ONWARD"
+        "RECEIPT", "ITINERARY", "SECTOR", "OPTION", "OUTBOUND", "INBOUND", "ONWARD",
+        "ECONOMY", "RESERVATION", "CHECKIN", "REQUIRED"
     )
 
     private data class ParsedDate(val year: Int, val monthZero: Int, val day: Int)
@@ -89,21 +90,25 @@ object FlightTicketParser {
         sourceLabel: String = "Ticket PDF",
         nowMillis: Long = System.currentTimeMillis()
     ): ParsedItineraryResult? {
-        val text = rawText.replace('\u00A0', ' ').trim()
-        if (text.length < 12) return null
+        val normalized = rawText.replace('\u00A0', ' ').trim()
+        if (normalized.length < 12) return null
 
-        val sharedPnr = extractPnr(text)
-        val anchors = findFlightAnchors(text)
+        // Grab booking-level PNR from the full document before trimming header/footer boilerplate
+        val sharedPnr = extractPnr(normalized)
+
+        // Isolate the actual itinerary section (skips agency address/issue date header & fare calculation footer)
+        val body = isolateItineraryBody(normalized)
+        val anchors = findFlightAnchors(body)
 
         val rawSegments = if (anchors.size >= 2) {
-            parseAnchoredSegments(text, anchors, sharedPnr, sourceLabel, nowMillis)
+            parseAnchoredSegments(body, anchors, sharedPnr, sourceLabel, nowMillis)
         } else {
             emptyList()
         }
 
-        val parsedSingle = if (rawSegments.isEmpty()) {
+        val parsedList = if (rawSegments.isEmpty()) {
             parseChunk(
-                chunkText = text,
+                chunkText = body,
                 forcedFlightNumber = anchors.firstOrNull()?.flightNumber,
                 fallbackPnr = sharedPnr,
                 fallbackDepDate = null,
@@ -114,12 +119,12 @@ object FlightTicketParser {
             rawSegments
         }
 
-        if (parsedSingle.isEmpty()) return null
+        if (parsedList.isEmpty()) return null
 
         // Deduplicate identical (flightNumber, origin, dest, departureDate) segments
         val unique = mutableListOf<ParsedTicketResult>()
         val seenKeys = mutableSetOf<String>()
-        for (item in parsedSingle) {
+        for (item in parsedList) {
             val f = item.flight
             val key = "${f.flightNumber}|${f.originCode}|${f.destCode}|${f.departureIsoDate()}"
             if (seenKeys.add(key)) {
@@ -138,8 +143,39 @@ object FlightTicketParser {
         )
     }
 
+    private fun isolateItineraryBody(text: String): String {
+        val upper = text.uppercase(Locale.US)
+        val startMarkers = listOf("ITINERARY DETAILS", "FLIGHT DETAILS", "FLIGHT ITINERARY")
+        val endMarkers = listOf(
+            "PAYMENT/FARE DETAILS",
+            "PAYMENT / FARE DETAILS",
+            "FARE CALCULATION LINE",
+            "ENDORSEMENT / RESTRICTIONS",
+            "FARE BREAKUP",
+            "FARE SUMMARY",
+            "DATA PROTECTION NOTICE",
+            "TERMS AND CONDITIONS"
+        )
+
+        val startIdx = startMarkers
+            .mapNotNull { marker ->
+                val idx = upper.indexOf(marker)
+                if (idx >= 0) idx + marker.length else null
+            }
+            .minOrNull() ?: 0
+
+        val endIdx = endMarkers
+            .mapNotNull { marker ->
+                val idx = upper.indexOf(marker, startIndex = startIdx)
+                if (idx > startIdx + 20) idx else null
+            }
+            .minOrNull() ?: text.length
+
+        return text.substring(startIdx, endIdx).trim()
+    }
+
     private fun parseAnchoredSegments(
-        fullText: String,
+        body: String,
         anchors: List<FlightAnchor>,
         sharedPnr: String,
         sourceLabel: String,
@@ -147,19 +183,30 @@ object FlightTicketParser {
     ): List<ParsedTicketResult> {
         val results = mutableListOf<ParsedTicketResult>()
         var lastKnownDate: ParsedDate? = null
+        val upper = body.uppercase(Locale.US)
+
+        // Pre-compute clean segment end boundaries using explicit separators like "This is not a boarding pass"
+        val boundaries = mutableListOf<Int>()
+        for (i in 0 until anchors.size - 1) {
+            val from = anchors[i].endIndex
+            val to = anchors[i + 1].startIndex
+            val between = upper.substring(from, to)
+            val markerIdx = listOf("THIS IS NOT A BOARDING PASS", "OPERATED BY:")
+                .firstNotNullOfOrNull { marker ->
+                    val idx = between.indexOf(marker)
+                    if (idx >= 0 && marker == "THIS IS NOT A BOARDING PASS") {
+                        from + idx + marker.length
+                    } else null
+                }
+            boundaries.add(markerIdx ?: findChunkStart(body, from, to))
+        }
 
         for (i in anchors.indices) {
             val anchor = anchors[i]
-            val prevEnd = if (i == 0) 0 else anchors[i - 1].endIndex
-            val nextStart = if (i + 1 < anchors.size) anchors[i + 1].startIndex else fullText.length
+            val chunkStart = if (i == 0) 0 else boundaries[i - 1]
+            val chunkEnd = if (i < boundaries.size) boundaries[i] else body.length
+            val chunkText = body.substring(chunkStart, chunkEnd).trim()
 
-            // Start slightly before the anchor to catch section labels/dates on the same line,
-            // without bleeding into the previous leg's body.
-            val chunkStart = findChunkStart(fullText, prevEnd, anchor.startIndex)
-            val chunkEnd = nextStart.coerceAtLeast(anchor.endIndex)
-            val chunkText = fullText.substring(chunkStart, chunkEnd)
-
-            // Also inspect a tiny window just before the anchor for "Return / Outbound / Leg" cues or date
             val parsed = parseChunk(
                 chunkText = chunkText,
                 forcedFlightNumber = anchor.flightNumber,
@@ -183,10 +230,33 @@ object FlightTicketParser {
     }
 
     private fun findChunkStart(text: String, prevAnchorEnd: Int, anchorStart: Int): Int {
-        // Walk back to the start of the current line (up to 40 chars) so e.g. "IndiGo 6E-2041" stays intact
-        val lineStart = text.lastIndexOf('\n', (anchorStart - 1).coerceAtLeast(0))
-        val candidate = if (lineStart >= prevAnchorEnd) lineStart + 1 else prevAnchorEnd
-        return candidate.coerceIn(prevAnchorEnd, anchorStart)
+        // Walk back up to 2 lines so date/label rows like "Departure: 28 Jan 27\nArrival: 29 Jan 27\nAI 984" stay inside this chunk
+        val slice = text.substring(prevAnchorEnd, anchorStart)
+        val lines = slice.lines()
+        if (lines.size <= 3) return prevAnchorEnd
+
+        var backChars = 0
+        var kept = 0
+        for (idx in lines.indices.reversed()) {
+            val line = lines[idx]
+            val trimmed = line.trim().uppercase(Locale.US)
+            val looksLikeHeader = trimmed.isEmpty() ||
+                trimmed.startsWith("DEPARTURE") ||
+                trimmed.startsWith("ARRIVAL") ||
+                trimmed.startsWith("OUTBOUND") ||
+                trimmed.startsWith("RETURN") ||
+                trimmed.startsWith("ONWARD") ||
+                trimmed.startsWith("INBOUND") ||
+                trimmed.contains("AIR INDIA") ||
+                trimmed.contains("INDIGO") ||
+                trimmed.contains("EMIRATES") ||
+                Regex("""\d{1,2}\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)""").containsMatchIn(trimmed)
+
+            if (kept >= 3 || (kept >= 1 && !looksLikeHeader)) break
+            backChars += line.length + 1
+            kept++
+        }
+        return (anchorStart - backChars).coerceIn(prevAnchorEnd, anchorStart)
     }
 
     private fun findFlightAnchors(text: String): List<FlightAnchor> {
@@ -199,19 +269,26 @@ object FlightTicketParser {
             val num = match.groupValues[2]
             if (code !in AirportDirectory.airlines) continue
 
-            // Guard against matching 4-digit years like "2026" or durations/prices
-            val formatted = "$code $num"
             val before = upper.substring((match.range.first - 1).coerceAtLeast(0), match.range.first)
-            if (before == "/" || before == ":") continue
+            val after = upper.substring(match.range.last + 1, (match.range.last + 2).coerceAtMost(upper.length))
+            // Skip dates/times/fare codes like "AI/12" or "25K" or "121.14"
+            if (before == "/" || before == ":" || before == "." || after == "/" || after == ":") continue
+            // Skip 2-digit numbers inside "Est. emission" / fare basis strings like "V2" or "AI919/..."
+            val lineStart = upper.lastIndexOf('\n', match.range.first).let { if (it < 0) 0 else it + 1 }
+            val linePrefix = upper.substring(lineStart, match.range.first)
+            if (linePrefix.contains("FARE BASIS", ignoreCase = true) ||
+                linePrefix.contains("TOUR CODE", ignoreCase = true) ||
+                linePrefix.contains("EMISSION", ignoreCase = true)
+            ) continue
 
-            raw.add(FlightAnchor(formatted, match.range.first, match.range.last + 1))
+            raw.add(FlightAnchor("$code $num", match.range.first, match.range.last + 1))
         }
 
         // Collapse immediate duplicate mentions of the exact same flight number (e.g., "AI 919 ... Operating: AI 919")
         val filtered = mutableListOf<FlightAnchor>()
         for (anchor in raw) {
             val last = filtered.lastOrNull()
-            if (last != null && last.flightNumber == anchor.flightNumber && (anchor.startIndex - last.endIndex) < 80) {
+            if (last != null && last.flightNumber == anchor.flightNumber && (anchor.startIndex - last.endIndex) < 120) {
                 continue
             }
             filtered.add(anchor)
@@ -253,7 +330,7 @@ object FlightTicketParser {
         val first = sorted.first().flight
         val last = sorted.last().flight
         val isRoundTripLoop = first.originCode == last.destCode &&
-            (sorted.size == 2 && !hasConnection || sorted.size >= 3 && hasSplitBetweenOutboundAndReturn(layovers))
+            ((sorted.size == 2 && !hasConnection) || (sorted.size >= 3 && hasSplitBetweenOutboundAndReturn(layovers)))
 
         val tripType = when {
             isRoundTripLoop -> TripType.ROUND_TRIP
@@ -261,7 +338,6 @@ object FlightTicketParser {
             else -> TripType.MULTI_CITY
         }
 
-        // Split index for round-trip (first index with no layover after index 0)
         val returnStartIndex = if (tripType == TripType.ROUND_TRIP) {
             (1 until sorted.size).firstOrNull { layovers[it] == null } ?: (sorted.size / 2)
         } else {
@@ -319,10 +395,20 @@ object FlightTicketParser {
         sourceLabel: String,
         nowMillis: Long
     ): ParsedTicketResult? {
+        // Remove noisy lines like "Not Valid Before 23 JAN 27" / "Not Valid After 23 JAN 27" / "Issue Date 25 Nov 26"
+        val cleanedChunk = chunkText.lines().filterNot { line ->
+            val u = line.trim().uppercase(Locale.US)
+            u.startsWith("NOT VALID BEFORE") ||
+                u.startsWith("NOT VALID AFTER") ||
+                u.startsWith("ISSUE DATE") ||
+                u.startsWith("CONTACT (") ||
+                u.contains("CONTACT (MUMBAI")
+        }.joinToString("\n")
+
         val detected = mutableListOf<String>()
         val warnings = mutableListOf<String>()
 
-        val flightNumber = forcedFlightNumber ?: extractFlightNumber(chunkText)
+        val flightNumber = forcedFlightNumber ?: extractFlightNumber(cleanedChunk)
         val resolvedAirline = flightNumber?.let { AirportDirectory.resolveAirlineName(it) }.orEmpty()
         val finalFlightNumber = if (flightNumber != null) {
             detected.add("Flight $flightNumber")
@@ -332,17 +418,16 @@ object FlightTicketParser {
             "XX 000"
         }
         val finalAirline = resolvedAirline.ifBlank {
-            detectAirlineByName(chunkText) ?: "Airline"
+            detectAirlineByName(cleanedChunk) ?: "Airline"
         }
 
-        val (origin, dest) = extractRoute(chunkText)
+        val (origin, dest) = extractRoute(cleanedChunk)
         if (origin != null && dest != null) {
             detected.add("Route ${origin.code} → ${dest.code}")
         } else {
             warnings.add("Could not confidently detect both airports — please check")
         }
 
-        // Reject unrelated chunks that don't contain both airports or a valid flight number
         if (flightNumber == null && (origin == null || dest == null)) {
             return null
         }
@@ -350,9 +435,9 @@ object FlightTicketParser {
         val finalOrigin = origin ?: AirportDirectory.findByCode("BOM")!!
         val finalDest = dest ?: AirportDirectory.findByCode("DEL")!!
 
-        val dates = extractDates(chunkText, nowMillis)
+        val dates = extractDates(cleanedChunk, nowMillis)
         val depDate = dates.firstOrNull() ?: fallbackDepDate ?: currentDateInZone(finalOrigin.timeZoneId, nowMillis)
-        val arrDate = dates.getOrNull(1) ?: depDate
+        val arrDateCandidate = dates.getOrNull(1)
         if (dates.isNotEmpty()) {
             detected.add("Date")
         } else if (fallbackDepDate != null) {
@@ -361,7 +446,7 @@ object FlightTicketParser {
             warnings.add("Flight date not found — defaulted to today")
         }
 
-        val times = extractTimes(chunkText)
+        val times = extractTimes(cleanedChunk)
         val depClock = times.firstOrNull() ?: ParsedClock(10, 0)
         val arrClock = times.getOrNull(1) ?: ParsedClock((depClock.hour24 + 2) % 24, depClock.minute)
         if (times.size >= 2) {
@@ -376,36 +461,54 @@ object FlightTicketParser {
             depDate.year, depDate.monthZero, depDate.day,
             depClock.hour24, depClock.minute, finalOrigin.timeZoneId
         )
-        var arrMillis = FlightTimeUtils.combineDateAndTimeInZone(
-            arrDate.year, arrDate.monthZero, arrDate.day,
-            arrClock.hour24, arrClock.minute, finalDest.timeZoneId
-        )
+
+        // Guard against stray dates (e.g., return date or ticket validity date):
+        // only trust arrDateCandidate if it produces a realistic commercial flight duration (<= 24 hours).
+        var arrMillis = if (arrDateCandidate != null) {
+            val candidateMillis = FlightTimeUtils.combineDateAndTimeInZone(
+                arrDateCandidate.year, arrDateCandidate.monthZero, arrDateCandidate.day,
+                arrClock.hour24, arrClock.minute, finalDest.timeZoneId
+            )
+            if (candidateMillis in (depMillis + 15 * 60_000L)..(depMillis + 24L * 3_600_000L)) {
+                candidateMillis
+            } else {
+                FlightTimeUtils.combineDateAndTimeInZone(
+                    depDate.year, depDate.monthZero, depDate.day,
+                    arrClock.hour24, arrClock.minute, finalDest.timeZoneId
+                )
+            }
+        } else {
+            FlightTimeUtils.combineDateAndTimeInZone(
+                depDate.year, depDate.monthZero, depDate.day,
+                arrClock.hour24, arrClock.minute, finalDest.timeZoneId
+            )
+        }
+
         var guard = 0
         while (arrMillis <= depMillis && guard < 2) {
             arrMillis += 24L * 3_600_000L
             guard++
         }
 
-        val terminals = extractTerminals(chunkText)
+        val terminals = extractTerminals(cleanedChunk)
         val depTerm = terminals.getOrNull(0).orEmpty()
         val arrTerm = terminals.getOrNull(1).orEmpty()
         if (depTerm.isNotBlank() || arrTerm.isNotBlank()) detected.add("Terminal")
 
-        val gates = extractGates(chunkText)
+        val gates = extractGates(cleanedChunk)
         val depGate = gates.getOrNull(0).orEmpty()
         val arrGate = gates.getOrNull(1).orEmpty()
         if (depGate.isNotBlank() || arrGate.isNotBlank()) detected.add("Gate")
 
-        val seat = extractSeat(chunkText)
+        val seat = extractSeat(cleanedChunk)
         if (seat.isNotBlank()) detected.add("Seat $seat")
 
-        val pnr = extractPnr(chunkText).ifBlank { fallbackPnr }
+        val pnr = extractPnr(cleanedChunk).ifBlank { fallbackPnr }
         if (pnr.isNotBlank()) detected.add("PNR $pnr")
 
-        val belt = extractBaggage(chunkText)
+        val belt = extractBaggage(cleanedChunk)
         if (belt.isNotBlank()) detected.add("Belt $belt")
 
-        // In multi-leg PDFs, skip stray flight-number mentions with neither route nor times
         if (origin == null && dest == null && times.isEmpty()) {
             return null
         }
@@ -466,6 +569,7 @@ object FlightTicketParser {
     private fun extractRoute(text: String): Pair<Airport?, Airport?> {
         val upper = text.uppercase(Locale.US)
 
+        // 1. Explicit arrow/dash/to pattern: BOM -> DXB, BOM - DXB, BOM TO DXB
         val routeRegex = Regex("""\b([A-Z]{3})\s*(?:->|→|–|—|-|TO)\s*([A-Z]{3})\b""")
         for (m in routeRegex.findAll(upper)) {
             val a = AirportDirectory.findByCode(m.groupValues[1])
@@ -475,6 +579,7 @@ object FlightTicketParser {
             }
         }
 
+        // 2. Parenthesized IATA codes: "Ahmedabad (AMD) to New Delhi (DEL)"
         val parenMatches = Regex("""\(([A-Z]{3})\)""").findAll(upper)
             .mapNotNull { AirportDirectory.findByCode(it.groupValues[1]) }
             .distinctBy { it.code }
@@ -483,6 +588,14 @@ object FlightTicketParser {
             return parenMatches[0] to parenMatches[1]
         }
 
+        // 3. City names in exact reading order (handles Sabre/Air India PDFs like "MUMBAI, INDIA   DUBAI, UNITED ARAB EMI")
+        val cityMatches = AirportDirectory.findAirportsByCityInOrder(text)
+            .distinctBy { it.code }
+        if (cityMatches.size >= 2) {
+            return cityMatches[0] to cityMatches[1]
+        }
+
+        // 4. Bare 3-letter IATA tokens in reading order
         val tokenMatches = Regex("""\b([A-Z]{3})\b""").findAll(upper)
             .mapNotNull { AirportDirectory.findByCode(it.groupValues[1]) }
             .distinctBy { it.code }
@@ -490,36 +603,48 @@ object FlightTicketParser {
         if (tokenMatches.size >= 2) {
             return tokenMatches[0] to tokenMatches[1]
         }
-        return tokenMatches.firstOrNull() to null
+        return (cityMatches.firstOrNull() ?: tokenMatches.firstOrNull()) to null
     }
 
     private fun extractDates(text: String, nowMillis: Long): List<ParsedDate> {
         val results = mutableListOf<ParsedDate>()
         val currentYear = Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.YEAR)
 
+        // Pattern 1: "23 Jan 27", "30 Dec 2026", or "30 Dec"
         val dayMonthYear = Regex(
-            """\b(\d{1,2})\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?:[\s,]+(\d{4}))?\b""",
+            """\b(\d{1,2})\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?:[\s,]+(\d{4}|\d{2}))?\b""",
             RegexOption.IGNORE_CASE
         )
         for (m in dayMonthYear.findAll(text)) {
             val day = m.groupValues[1].toIntOrNull() ?: continue
             val month = monthMap[m.groupValues[2].lowercase(Locale.US)] ?: continue
-            val year = m.groupValues[3].toIntOrNull() ?: inferYear(month, day, currentYear, nowMillis)
+            val yearToken = m.groupValues[3]
+            val year = when (yearToken.length) {
+                4 -> yearToken.toIntOrNull() ?: currentYear
+                2 -> 2000 + (yearToken.toIntOrNull() ?: (currentYear % 100))
+                else -> inferYear(month, day, currentYear, nowMillis)
+            }
             if (day in 1..31) {
                 val candidate = ParsedDate(year, month, day)
                 if (candidate !in results) results.add(candidate)
             }
         }
 
+        // Pattern 2: "Dec 30, 2026" or "Dec 30"
         if (results.isEmpty()) {
             val monthDayYear = Regex(
-                """\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{1,2})(?:[\s,]+(\d{4}))?\b""",
+                """\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{1,2})(?:[\s,]+(\d{4}|\d{2}))?\b""",
                 RegexOption.IGNORE_CASE
             )
             for (m in monthDayYear.findAll(text)) {
                 val month = monthMap[m.groupValues[1].lowercase(Locale.US)] ?: continue
                 val day = m.groupValues[2].toIntOrNull() ?: continue
-                val year = m.groupValues[3].toIntOrNull() ?: inferYear(month, day, currentYear, nowMillis)
+                val yearToken = m.groupValues[3]
+                val year = when (yearToken.length) {
+                    4 -> yearToken.toIntOrNull() ?: currentYear
+                    2 -> 2000 + (yearToken.toIntOrNull() ?: (currentYear % 100))
+                    else -> inferYear(month, day, currentYear, nowMillis)
+                }
                 if (day in 1..31) {
                     val candidate = ParsedDate(year, month, day)
                     if (candidate !in results) results.add(candidate)
@@ -527,6 +652,7 @@ object FlightTicketParser {
             }
         }
 
+        // Pattern 3: ISO "2026-12-30"
         if (results.isEmpty()) {
             val iso = Regex("""\b(20\d{2})-(\d{2})-(\d{2})\b""")
             for (m in iso.findAll(text)) {
@@ -540,6 +666,7 @@ object FlightTicketParser {
             }
         }
 
+        // Pattern 4: Numeric "30/12/2026" or "30-12-2026"
         if (results.isEmpty()) {
             val dmy = Regex("""\b(\d{1,2})[/\-](\d{1,2})[/\-](20\d{2})\b""")
             for (m in dmy.findAll(text)) {
@@ -586,7 +713,11 @@ object FlightTicketParser {
 
     private fun extractTerminals(text: String): List<String> {
         val results = mutableListOf<String>()
-        val termRegex = Regex("""\b(?:TERMINAL|TERM)[ \t:#\-]*([A-Z0-9]{1,2})\b|\bT([1-5][A-D]?)\b""", RegexOption.IGNORE_CASE)
+        // Match "Terminal TERMINAL 2" -> "2", "TERMINAL 1" -> "1", or "T1" -> "1"
+        val termRegex = Regex(
+            """\b(?:TERMINAL\s+TERMINAL|TERMINAL|TERM)[ \t:#\-]*([1-5][A-D]?|[A-Z])\b|\bT([1-5][A-D]?)\b""",
+            RegexOption.IGNORE_CASE
+        )
         for (m in termRegex.findAll(text)) {
             val raw = m.groupValues[1].ifBlank { m.groupValues[2] }.uppercase(Locale.US)
             if (raw.isNotBlank() && raw !in setOf("TO", "TH")) {
@@ -611,14 +742,18 @@ object FlightTicketParser {
     }
 
     private fun extractPnr(text: String): String {
-        val regex = Regex(
-            """\b(?:PNR|BOOKING\s+(?:REF(?:ERENCE)?|ID|CODE)|CONFIRMATION(?:\s+NO\.?)?|RECORD\s+LOCATOR)[ \t:#\-]+([A-Z0-9]{5,8})\b""",
-            RegexOption.IGNORE_CASE
+        // Prefer Airline Reservation Code (often 6-char airline PNR like 5OWLJD) before generic Reservation Code / PNR
+        val orderedPatterns = listOf(
+            """\bAIRLINE\s+RESERVATION\s+CODE[ \t:#\-\r\n]+([A-Z0-9]{5,8})\b""",
+            """\b(?:PNR|BOOKING\s+(?:REF(?:ERENCE)?|ID|CODE)|RESERVATION\s+CODE|CONFIRMATION(?:\s+NO\.?)?|RECORD\s+LOCATOR)[ \t:#\-]+([A-Z0-9]{5,8})\b"""
         )
-        for (m in regex.findAll(text)) {
-            val candidate = m.groupValues[1].uppercase(Locale.US)
-            if (candidate !in pnrBlacklist && candidate.any { it.isLetter() }) {
-                return candidate
+        for (pat in orderedPatterns) {
+            val regex = Regex(pat, RegexOption.IGNORE_CASE)
+            for (m in regex.findAll(text)) {
+                val candidate = m.groupValues[1].uppercase(Locale.US)
+                if (candidate !in pnrBlacklist && candidate.any { it.isLetter() }) {
+                    return candidate
+                }
             }
         }
         return ""

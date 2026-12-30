@@ -416,11 +416,24 @@ private fun FlightDeckerRoot(
     }
 
     selectedFlight?.let { flight ->
+        val related = remember(allFlights, flight) {
+            if (flight.pnr.isNotBlank()) {
+                allFlights.filter { it.id != flight.id && it.pnr.equals(flight.pnr, ignoreCase = true) }
+                    .sortedBy { it.effectiveDepartureMillis }
+            } else {
+                emptyList()
+            }
+        }
         FlightDetailSheet(
             flight = flight,
             nowMillis = nowMillis,
             use24HourClock = use24HourClock,
             isRefreshing = isRefreshingDetail,
+            relatedFlights = related,
+            onOpenFlight = { target ->
+                selectedFlight = target
+                selectedBoardDate = target.departureIsoDate()
+            },
             onRefreshLive = {
                 if (apiKey.isBlank()) {
                     selectedFlight = null
@@ -755,7 +768,8 @@ private fun FlightDeckerRoot(
                             val firstSaved = savedList.firstOrNull()
                             if (firstSaved != null) {
                                 selectedBoardDate = firstSaved.departureIsoDate()
-                                showAllDates = false
+                                // When importing a round trip or connecting itinerary, show All so every leg is immediately visible
+                                showAllDates = savedList.size > 1
                             }
                             currentTab = 0
                             boardSubTab = 0

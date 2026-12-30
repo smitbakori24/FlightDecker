@@ -37,6 +37,7 @@ object TicketImportHelper {
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 PDDocument.load(stream).use { doc ->
                     val stripper = PDFTextStripper().apply {
+                        sortByPosition = true
                         startPage = 1
                         endPage = doc.numberOfPages.coerceAtMost(6)
                     }
