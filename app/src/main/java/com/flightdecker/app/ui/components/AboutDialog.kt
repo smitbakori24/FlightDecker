@@ -134,10 +134,27 @@ fun AboutAppDialog(onDismiss: () -> Unit) {
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
+                val ctx = androidx.compose.ui.platform.LocalContext.current
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            val intent = android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://github.com/smitbakori24/FlightDecker/blob/main/PRIVACY_POLICY.md")
+                            )
+                            runCatching { ctx.startActivity(intent) }
+                        }
+                    ) {
+                        Text(
+                            text = "Privacy Policy",
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                     Button(
                         onClick = onDismiss,
                         colors = ButtonDefaults.buttonColors(
