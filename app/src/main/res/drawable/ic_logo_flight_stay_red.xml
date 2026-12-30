@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Red rounded badge background optional when used directly; transparent here for clean tinting -->
+    <!-- Flight arc in vibrant red -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M20,52 C27,32 45,23 59,24"
+        android:strokeColor="#EF4444"
+        android:strokeLineCap="round"
+        android:strokeWidth="4.2" />
+
+    <!-- Hotel building silhouette in vibrant red with transparent windows & entrance -->
+    <path
+        android:fillColor="#EF4444"
+        android:fillType="evenOdd"
+        android:pathData="M26,84 L26,47 Q26,44 29,44 L61,44 Q64,44 64,47 L64,58 L78,58 Q81,58 81,61 L81,84 Z
+                          M32,50 h6 v6 h-6 z
+                          M42,50 h6 v6 h-6 z
+                          M52,50 h6 v6 h-6 z
+                          M32,60 h6 v6 h-6 z
+                          M42,60 h6 v6 h-6 z
+                          M52,60 h6 v6 h-6 z
+                          M41,71 h8 v13 h-8 z
+                          M69,64 h6 v6 h-6 z
+                          M69,73 h6 v6 h-6 z" />
+
+    <!-- Airplane soaring above the hotel in vibrant red -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="52"
+        android:scaleX="0.62"
+        android:scaleY="0.62"
+        android:translateX="18"
+        android:translateY="-24">
+        <path
+            android:fillColor="#EF4444"
+            android:pathData="M78,61v-5.3L56.7,42.3V27.7c0,-2.2 -1.8,-4 -4,-4s-4,1.8 -4,4v14.6L27.3,55.7V61l21.3,-6.7v14.7l-5.3,4v4l9.3,-2.7 9.3,2.7v-4l-5.3,-4V54.3L78,61z" />
+    </group>
+</vector>

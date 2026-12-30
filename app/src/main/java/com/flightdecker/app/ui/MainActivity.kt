@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Hotel
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
@@ -103,6 +104,8 @@ import com.flightdecker.app.data.HotelDatabase
 import com.flightdecker.app.data.HotelStay
 import com.flightdecker.app.network.FlightLookupResult
 import com.flightdecker.app.network.FlightStatusClient
+import com.flightdecker.app.ui.components.AboutAppDialog
+import com.flightdecker.app.ui.components.FlightStayLogoBadge
 import com.flightdecker.app.ui.components.FlightCard
 import com.flightdecker.app.ui.components.FlightDetailSheet
 import com.flightdecker.app.ui.components.FlightEditorSheet
@@ -211,6 +214,7 @@ private fun FlightDeckerRoot(
     var isImporting by remember { mutableStateOf(false) }
     var importedItinerary by remember { mutableStateOf<ParsedItineraryResult?>(null) }
     var importedHotel by remember { mutableStateOf<ParsedHotelResult?>(null) }
+    var showAboutDialog by remember { mutableStateOf(false) }
 
     val handleImportUri: (Uri, String) -> Unit = { uri, mime ->
         isImporting = true
@@ -380,7 +384,8 @@ private fun FlightDeckerRoot(
                     },
                     onScanImage = {
                         imagePickerLauncher.launch("image/*")
-                    }
+                    },
+                    onAboutClick = { showAboutDialog = true }
                 )
 
                 1 -> HotelsBoardScreen(
@@ -396,7 +401,8 @@ private fun FlightDeckerRoot(
                     },
                     onScanImage = {
                         imagePickerLauncher.launch("image/*")
-                    }
+                    },
+                    onAboutClick = { showAboutDialog = true }
                 )
 
                 2 -> LiveSearchScreen(
@@ -457,10 +463,15 @@ private fun FlightDeckerRoot(
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
-                    }
+                    },
+                    onAboutClick = { showAboutDialog = true }
                 )
             }
         }
+    }
+
+    if (showAboutDialog) {
+        AboutAppDialog(onDismiss = { showAboutDialog = false })
     }
 
     selectedFlight?.let { flight ->
@@ -1027,7 +1038,8 @@ private fun HotelsBoardScreen(
     onHotelClick: (HotelStay) -> Unit,
     onAddHotelClick: () -> Unit,
     onImportPdf: () -> Unit,
-    onScanImage: () -> Unit
+    onScanImage: () -> Unit,
+    onAboutClick: () -> Unit
 ) {
     val ordered = remember(hotels, todayIsoDate) {
         val upcoming = hotels.filter { it.isUpcomingOrActive(todayIsoDate) }.sortedBy { it.checkInDateIso }
@@ -1042,6 +1054,8 @@ private fun HotelsBoardScreen(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            FlightStayLogoBadge(size = 42.dp)
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Hotels",
@@ -1056,6 +1070,13 @@ private fun HotelsBoardScreen(
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onAboutClick) {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = "About Flight & Stay Decker",
+                    tint = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -1114,7 +1135,7 @@ private fun HotelsBoardScreen(
                 Text("No hotel stays yet", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Upload a hotel voucher PDF — Flight Decker auto-detects check-in, check-out, room, address, booking #, cancellation & price.",
+                    text = "Upload a hotel voucher PDF — Flight & Stay Decker auto-detects check-in, check-out, room, address, booking #, cancellation & price.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1165,7 +1186,8 @@ private fun FlightBoardScreen(
     onFlightClick: (Flight) -> Unit,
     onAddFlightClick: () -> Unit,
     onImportPdf: () -> Unit,
-    onScanImage: () -> Unit
+    onScanImage: () -> Unit,
+    onAboutClick: () -> Unit
 ) {
     val datesWithFlights = remember(allFlights) {
         allFlights.map { it.departureIsoDate() }.toSet()
@@ -1182,9 +1204,11 @@ private fun FlightBoardScreen(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            FlightStayLogoBadge(size = 42.dp)
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Flight Decker",
+                    text = "Flight & Stay Decker",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -1208,6 +1232,13 @@ private fun FlightBoardScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Clear demo")
                 }
+            }
+            IconButton(onClick = onAboutClick) {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = "About Flight & Stay Decker",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
 
@@ -1558,7 +1589,8 @@ private fun SettingsScreen(
     onClockFormatChange: (Boolean) -> Unit,
     onSendTestAlert: () -> Unit,
     onReloadSamples: () -> Unit,
-    onRequestNotifications: () -> Unit
+    onRequestNotifications: () -> Unit,
+    onAboutClick: () -> Unit
 ) {
     val context = LocalContext.current
     var showKey by remember { mutableStateOf(false) }
@@ -1720,7 +1752,7 @@ private fun SettingsScreen(
                     if (!ok) {
                         android.widget.Toast.makeText(
                             context,
-                            "Long-press your home screen → Widgets → Flight Decker",
+                            "Long-press your home screen → Widgets → Flight & Stay Decker",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
@@ -1736,7 +1768,7 @@ private fun SettingsScreen(
                     if (!ok) {
                         android.widget.Toast.makeText(
                             context,
-                            "Long-press your home screen → Widgets → Flight Decker",
+                            "Long-press your home screen → Widgets → Flight & Stay Decker",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
@@ -1745,6 +1777,46 @@ private fun SettingsScreen(
                 modifier = Modifier.weight(1f).height(46.dp)
             ) {
                 Text("Compact Strip")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text("About", style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(8.dp))
+        Surface(
+            onClick = onAboutClick,
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FlightStayLogoBadge(size = 40.dp)
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Flight & Stay Decker",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Version ${com.flightdecker.app.BuildConfig.VERSION_NAME} · Created by Smit Bakori",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = "Info →",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }

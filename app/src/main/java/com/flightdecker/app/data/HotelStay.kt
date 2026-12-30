@@ -73,6 +73,6 @@ data class HotelStay(
         if (bookingNumber.isNotBlank()) append("\nBooking #: $bookingNumber")
         if (hotelEmail.isNotBlank()) append("\nEmail: $hotelEmail")
         if (hotelPhone.isNotBlank()) append("\nPhone: $hotelPhone")
-        append("\n(Saved offline • Flight Decker)")
+        append("\n(Saved offline • Flight & Stay Decker)")
     }
 }

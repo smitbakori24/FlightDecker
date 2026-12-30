@@ -4,12 +4,47 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Keep full unified Flight + Hotel emblem comfortably inside Android's adaptive circle safe zone -->
     <group
         android:pivotX="54"
         android:pivotY="54"
-        android:rotation="38">
+        android:scaleX="0.76"
+        android:scaleY="0.76">
+        <!-- Graceful flight arc over the hotel -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M24,52 C29,37 42,29 55,30"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="3.6" />
+
+        <!-- Hotel building silhouette with transparent cutout windows & door -->
         <path
             android:fillColor="#FFFFFF"
-            android:pathData="M78,61v-5.3L56.7,42.3V27.7c0,-2.2 -1.8,-4 -4,-4s-4,1.8 -4,4v14.6L27.3,55.7V61l21.3,-6.7v14.7l-5.3,4v4l9.3,-2.7 9.3,2.7v-4l-5.3,-4V54.3L78,61z" />
+            android:fillType="evenOdd"
+            android:pathData="M29,80 L29,48 Q29,46 31,46 L61,46 Q63,46 63,48 L63,58 L75,58 Q77,58 77,60 L77,80 Z
+                              M34,51 h6 v5 h-6 z
+                              M43,51 h6 v5 h-6 z
+                              M52,51 h6 v5 h-6 z
+                              M34,59 h6 v5 h-6 z
+                              M43,59 h6 v5 h-6 z
+                              M52,59 h6 v5 h-6 z
+                              M42,69 h8 v11 h-8 z
+                              M67,63 h5 v5 h-5 z
+                              M67,71 h5 v5 h-5 z" />
+
+        <!-- Airplane soaring above the hotel -->
+        <group
+            android:pivotX="54"
+            android:pivotY="54"
+            android:rotation="52"
+            android:scaleX="0.54"
+            android:scaleY="0.54"
+            android:translateX="15"
+            android:translateY="-20">
+            <path
+                android:fillColor="#FFFFFF"
+                android:pathData="M78,61v-5.3L56.7,42.3V27.7c0,-2.2 -1.8,-4 -4,-4s-4,1.8 -4,4v14.6L27.3,55.7V61l21.3,-6.7v14.7l-5.3,4v4l9.3,-2.7 9.3,2.7v-4l-5.3,-4V54.3L78,61z" />
+        </group>
     </group>
 </vector>

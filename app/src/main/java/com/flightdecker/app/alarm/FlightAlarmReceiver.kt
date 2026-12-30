@@ -10,7 +10,7 @@ class FlightAlarmReceiver : BroadcastReceiver() {
         val flightId = intent.getLongExtra(FlightAlarmScheduler.EXTRA_FLIGHT_ID, -1L)
         val type = FlightAlertType.fromCode(intent.getStringExtra(FlightAlarmScheduler.EXTRA_ALERT_TYPE))
         val title = intent.getStringExtra(FlightAlarmScheduler.EXTRA_TITLE) ?: "Flight Reminder"
-        val body = intent.getStringExtra(FlightAlarmScheduler.EXTRA_BODY) ?: "Check your flight details in Flight Decker."
+        val body = intent.getStringExtra(FlightAlarmScheduler.EXTRA_BODY) ?: "Check your flight details in Flight & Stay Decker."
 
         FlightNotificationHelper.showFlightAlert(
             context = context,

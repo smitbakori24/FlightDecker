@@ -181,7 +181,7 @@ object FlightWidgetHelper {
         if (flights.isEmpty()) {
             val prefs = FlightPreferences(context)
             val dateLabel = FlightTimeUtils.formatIsoDateShort(activeFilterDate(context))
-            views.setTextViewText(R.id.compact_flight_title, if (prefs.widgetTodayOnly) dateLabel else "Flight Decker")
+            views.setTextViewText(R.id.compact_flight_title, if (prefs.widgetTodayOnly) dateLabel else "Flight & Stay Decker")
             views.setTextViewText(R.id.compact_route, "")
             views.setTextViewText(R.id.compact_status_badge, "NONE")
             views.setTextViewText(R.id.compact_times, nextUpcomingHint(context))
@@ -230,7 +230,7 @@ object FlightWidgetHelper {
             append("Arrival: $arrClock · $arrDate · Term ${flight.terminalArr.ifBlank { "-" }} · Gate ${flight.gateArr.ifBlank { "-" }}")
             if (flight.seat.isNotBlank()) append("\nSeat: ${flight.seat}")
             if (flight.pnr.isNotBlank()) append(" · PNR: ${flight.pnr}")
-            append("\n(Local airport times • Flight Decker)")
+            append("\n(Local airport times • Flight & Stay Decker)")
         }
     }
 
@@ -271,7 +271,7 @@ object FlightWidgetHelper {
             val dateStr = FlightTimeUtils.formatDateShort(next.effectiveDepartureMillis, next.originTimeZone)
             "Next: ${next.flightNumber} · $dateStr"
         } else {
-            "Tap to add a flight in Flight Decker"
+            "Tap to add a flight in Flight & Stay Decker"
         }
     }
 
