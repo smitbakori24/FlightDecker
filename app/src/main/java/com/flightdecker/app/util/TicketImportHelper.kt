@@ -18,7 +18,8 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 sealed class TicketImportOutcome {
-    data class Success(val itinerary: ParsedItineraryResult) : TicketImportOutcome()
+    data class SuccessFlight(val itinerary: ParsedItineraryResult) : TicketImportOutcome()
+    data class SuccessHotel(val hotel: ParsedHotelResult) : TicketImportOutcome()
     data class Error(val message: String) : TicketImportOutcome()
 }
 
@@ -45,7 +46,7 @@ object TicketImportHelper {
                 }
             }
 
-            var sourceLabel = "Ticket PDF"
+            var sourceLabel = "PDF"
             // Fallback to on-device OCR for scanned / image-only PDFs (up to 2 pages for return/connecting legs)
             if (extractedText.length < 40) {
                 val pagesText = renderPdfPagesAndOcr(context, uri, maxPages = 2)
@@ -59,10 +60,7 @@ object TicketImportHelper {
                 return@withContext TicketImportOutcome.Error("Couldn't read text from this PDF. It may be password-protected or empty.")
             }
 
-            val parsed = FlightTicketParser.parseAll(extractedText, sourceLabel = sourceLabel)
-                ?: return@withContext TicketImportOutcome.Error("No flight details detected in this PDF. Try editing manually or selecting another ticket.")
-
-            TicketImportOutcome.Success(parsed)
+            classifyAndParse(extractedText, sourceLabel)
         } catch (e: Exception) {
             TicketImportOutcome.Error("Could not open PDF: ${e.message ?: "unsupported or encrypted file"}")
         }
@@ -75,13 +73,37 @@ object TicketImportHelper {
             if (text.isBlank()) {
                 return@withContext TicketImportOutcome.Error("No readable text found in this screenshot.")
             }
-            val parsed = FlightTicketParser.parseAll(text, sourceLabel = "Screenshot OCR")
-                ?: return@withContext TicketImportOutcome.Error("Couldn't detect a flight number or route in this image.")
-
-            TicketImportOutcome.Success(parsed)
+            classifyAndParse(text, "Screenshot OCR")
         } catch (e: Exception) {
             TicketImportOutcome.Error("Could not scan image: ${e.message ?: "unknown error"}")
         }
+    }
+
+    private fun classifyAndParse(text: String, baseLabel: String): TicketImportOutcome {
+        val hotelLike = HotelVoucherParser.looksLikeHotelVoucher(text)
+        val flightLabel = if (baseLabel == "PDF") "Ticket PDF" else baseLabel
+        val hotelLabel = if (baseLabel == "PDF") "Hotel Voucher" else baseLabel
+
+        if (hotelLike) {
+            val parsedHotel = HotelVoucherParser.parse(text, sourceLabel = hotelLabel)
+            if (parsedHotel != null) {
+                return TicketImportOutcome.SuccessHotel(parsedHotel)
+            }
+        }
+
+        val parsedFlight = FlightTicketParser.parseAll(text, sourceLabel = flightLabel)
+        if (parsedFlight != null) {
+            return TicketImportOutcome.SuccessFlight(parsedFlight)
+        }
+
+        val fallbackHotel = HotelVoucherParser.parse(text, sourceLabel = hotelLabel)
+        if (fallbackHotel != null) {
+            return TicketImportOutcome.SuccessHotel(fallbackHotel)
+        }
+
+        return TicketImportOutcome.Error(
+            "No flight ticket or hotel voucher details detected. Try editing manually or selecting another PDF."
+        )
     }
 
     private suspend fun renderPdfPagesAndOcr(context: Context, uri: Uri, maxPages: Int): String {

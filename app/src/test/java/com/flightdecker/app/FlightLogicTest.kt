@@ -408,6 +408,10 @@ class FlightLogicTest {
         assertEquals("2", out.flight.terminalDep)
         assertEquals("1", out.flight.terminalArr)
         assertEquals("5XYZ99", out.flight.pnr)
+        assertEquals("ABC123", out.flight.agencyRef)
+        assertEquals("25K", out.flight.baggageAllowance)
+        assertEquals("Economy · V", out.flight.cabinClass)
+        assertEquals("CONFIRMED", out.flight.bookingStatus)
 
         val ret = result.segments[1]
         assertEquals("Return", ret.roleLabel)
@@ -422,6 +426,113 @@ class FlightLogicTest {
         assertEquals("1", ret.flight.terminalDep)
         assertEquals("2", ret.flight.terminalArr)
         assertEquals("5XYZ99", ret.flight.pnr)
+        assertEquals("ABC123", ret.flight.agencyRef)
+        assertEquals("25K", ret.flight.baggageAllowance)
+        assertEquals("Economy · W", ret.flight.cabinClass)
+        assertEquals("CONFIRMED", ret.flight.bookingStatus)
+    }
+
+    @Test
+    fun ticketParser_extractsTicketNumberAndPassengerName() {
+        val text = """
+            eTicket Receipt
+            Prepared For
+            DOE / ALEX MR
+            RESERVATION CODE ZX91PL
+            TICKET NUMBER 0981234567890
+            Itinerary Details
+            23 Jan 27 AIR INDIA AI 919 BOM -> DXB 15:50 17:55
+            Airline Reservation Code 7QWRT2
+            Cabin ECONOMY / V
+            Baggage Allowance 25K
+            Booking Status CONFIRMED
+        """.trimIndent()
+        val parsed = com.flightdecker.app.util.FlightTicketParser.parse(text, "Ticket PDF")
+        assertNotNull(parsed)
+        val f = parsed!!.flight
+        assertEquals("7QWRT2", f.pnr)
+        assertEquals("ZX91PL", f.agencyRef)
+        assertEquals("0981234567890", f.ticketNumber)
+        assertEquals("DOE / ALEX MR", f.passengerName)
+        assertEquals("25K", f.baggageAllowance)
+        assertEquals("Economy · V", f.cabinClass)
+        assertEquals("CONFIRMED", f.bookingStatus)
+    }
+
+    @Test
+    fun hotelVoucherParser_parsesAnonymizedAccorStyleVoucherWithGluedOcr() {
+        val voucher = """
+            Details of your booking
+            BOOKING NUMBER: HLT99XYZ
+            5 nights | 2 people | 1 bedroom
+            Reservation made by: ACME TRAVEL CORP
+            Reservation made for: Alex Doe
+            FromSaturday, 23 January 2027
+            ToThursday, 28 January 2027
+            Horizon City Inn
+            Hotel
+            Sample Plaza Road, Deira, PO Box, 123456, DUBAI, United
+            Arab Emirates
+            frontdesk@example-hotel.test
+            Price of the stay
+            Standard room with 2 single beds
+            No cancellation charge applies up to 1 day prior to
+            arrival. Beyond that time, the first night will be charged.
+            Total amount ₹45,000.00
+            Taxes and fees included Approx. AED 1,900.00
+            Amount due at hotel ₹45,000.00
+            Approx. AED 1,900.00
+            Horizon City Inn
+            Hotel 3
+            Reservation confirmed and guaranteed
+            Your stay at DUBAI
+            CHECK-IN FROM 14:00
+            CHECK-OUT BY 12:00
+        """.trimIndent()
+
+        assertTrue(com.flightdecker.app.util.HotelVoucherParser.looksLikeHotelVoucher(voucher))
+        val parsed = com.flightdecker.app.util.HotelVoucherParser.parse(voucher, "Hotel Voucher")
+        assertNotNull(parsed)
+        val h = parsed!!.hotel
+        assertEquals("Horizon City Inn", h.hotelName)
+        assertEquals("Dubai", h.city)
+        assertEquals(3, h.starRating)
+        assertEquals("HLT99XYZ", h.bookingNumber)
+        assertEquals("Confirmed", h.status)
+        assertEquals("2027-01-23", h.checkInDateIso)
+        assertEquals("14:00", h.checkInTime)
+        assertEquals("2027-01-28", h.checkOutDateIso)
+        assertEquals("12:00", h.checkOutTime)
+        assertEquals(5, h.nights)
+        assertEquals(2, h.guests)
+        assertEquals(1, h.rooms)
+        assertEquals("Standard room with 2 single beds", h.roomType)
+        assertEquals("Alex Doe", h.guestName)
+        assertEquals("ACME TRAVEL CORP", h.bookedBy)
+        assertEquals("frontdesk@example-hotel.test", h.hotelEmail)
+        assertTrue(h.address.contains("Sample Plaza Road"))
+        assertTrue(h.address.contains("United Arab Emirates"))
+        assertTrue(h.cancellationPolicy.contains("No cancellation charge"))
+        assertEquals("₹45,000.00", h.totalAmount)
+        assertEquals("Approx. AED 1,900.00", h.localAmount)
+        assertEquals("₹45,000.00", h.amountDueText)
+    }
+
+    @Test
+    fun hotelVoucherParser_rejectsFlightAndUnrelatedText() {
+        val unrelated = "Monthly internet invoice. Balance due Rs 999 on 10 Jan 2027."
+        org.junit.Assert.assertFalse(com.flightdecker.app.util.HotelVoucherParser.looksLikeHotelVoucher(unrelated))
+        assertNull(com.flightdecker.app.util.HotelVoucherParser.parse(unrelated, "Hotel Voucher"))
+
+        val flightOnly = """
+            Air India AI 919
+            BOM -> DXB
+            23 Jan 2027
+            15:50 Terminal 2
+            17:55 Terminal 1
+        """.trimIndent()
+        org.junit.Assert.assertFalse(com.flightdecker.app.util.HotelVoucherParser.looksLikeHotelVoucher(flightOnly))
+        assertNull(com.flightdecker.app.util.HotelVoucherParser.parse(flightOnly, "Hotel Voucher"))
     }
 
     @Test

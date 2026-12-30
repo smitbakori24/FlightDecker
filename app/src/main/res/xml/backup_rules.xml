@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <include domain="database" path="flight_decker.db" />
+    <include domain="database" path="flight_decker_hotels.db" />
     <include domain="sharedpref" path="flight_decker_prefs.xml" />
 </full-backup-content>

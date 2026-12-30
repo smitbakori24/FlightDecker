@@ -2,10 +2,12 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="database" path="flight_decker.db" />
+        <include domain="database" path="flight_decker_hotels.db" />
         <include domain="sharedpref" path="flight_decker_prefs.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="flight_decker.db" />
+        <include domain="database" path="flight_decker_hotels.db" />
         <include domain="sharedpref" path="flight_decker_prefs.xml" />
     </device-transfer>
 </data-extraction-rules>

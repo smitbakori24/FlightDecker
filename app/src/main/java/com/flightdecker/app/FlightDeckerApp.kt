@@ -6,9 +6,13 @@ import com.flightdecker.app.alarm.FlightNotificationHelper
 import com.flightdecker.app.data.Flight
 import com.flightdecker.app.data.FlightDatabase
 import com.flightdecker.app.data.FlightPreferences
+import com.flightdecker.app.data.HotelDatabase
 
 class FlightDeckerApp : Application() {
     lateinit var database: FlightDatabase
+        private set
+
+    lateinit var hotelDatabase: HotelDatabase
         private set
 
     lateinit var preferences: FlightPreferences
@@ -17,6 +21,7 @@ class FlightDeckerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         database = FlightDatabase.getInstance(this)
+        hotelDatabase = HotelDatabase.getInstance(this)
         preferences = FlightPreferences(this)
         FlightNotificationHelper.ensureChannels(this)
 

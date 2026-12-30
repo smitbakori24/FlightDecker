@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
@@ -40,6 +42,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -247,7 +251,46 @@ fun FlightDetailSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Info grid (Terminal / Gate / Baggage / Seat / PNR)
+            // Point 1: Baggage Allowance + Cabin Class + Booking Status pills
+            if (flight.baggageAllowance.isNotBlank() || flight.cabinClass.isNotBlank() || flight.bookingStatus.isNotBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (flight.baggageAllowance.isNotBlank()) {
+                        val bagLabel = if (
+                            flight.baggageAllowance.contains("check", ignoreCase = true) ||
+                            flight.baggageAllowance.contains("pc", ignoreCase = true)
+                        ) {
+                            flight.baggageAllowance
+                        } else {
+                            "${flight.baggageAllowance} Check-in"
+                        }
+                        StatusMetaPill(
+                            text = bagLabel,
+                            bg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                            fg = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    if (flight.cabinClass.isNotBlank()) {
+                        StatusMetaPill(
+                            text = flight.cabinClass,
+                            bg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f),
+                            fg = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    if (flight.bookingStatus.isNotBlank()) {
+                        StatusMetaPill(
+                            text = flight.bookingStatus.uppercase(),
+                            bg = com.flightdecker.app.ui.theme.StatusGreen.copy(alpha = 0.16f),
+                            fg = com.flightdecker.app.ui.theme.StatusGreen
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            // Info grid (Terminal / Gate / Baggage / Seat)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -263,39 +306,85 @@ fun FlightDetailSheet(
             ) {
                 InfoTile("ARR TERM", flight.terminalArr.ifBlank { "—" }, Modifier.weight(1f))
                 InfoTile("ARR GATE", flight.gateArr.ifBlank { "—" }, Modifier.weight(1f))
-                InfoTile("BAGGAGE", flight.baggageBelt.ifBlank { "—" }, Modifier.weight(1f))
+                InfoTile("BELT", flight.baggageBelt.ifBlank { "—" }, Modifier.weight(1f))
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Point 4: Collapsible Booking & Passenger Details (Airline PNR, Agency/GDS Ref, e-Ticket #, Passenger)
+            var showBookingDetails by androidx.compose.runtime.remember(flight.id) {
+                androidx.compose.runtime.mutableStateOf(false)
+            }
+            val copyField: (String, String) -> Unit = { label, value ->
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText(label, value))
+                Toast.makeText(context, "Copied $label", Toast.LENGTH_SHORT).show()
+            }
+            val hasBookingDetails = flight.pnr.isNotBlank() ||
+                flight.agencyRef.isNotBlank() ||
+                flight.ticketNumber.isNotBlank() ||
+                flight.passengerName.isNotBlank()
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(enabled = flight.pnr.isNotBlank()) {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("PNR", flight.pnr))
-                            Toast.makeText(context, "Copied PNR ${flight.pnr}", Toast.LENGTH_SHORT).show()
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = hasBookingDetails) { showBookingDetails = !showBookingDetails }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Booking & Passenger Details",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = when {
+                                    !hasBookingDetails -> "No PNR, ticket #, or passenger saved yet"
+                                    showBookingDetails -> "Tap any row to copy"
+                                    flight.pnr.isNotBlank() -> "Airline PNR ${flight.pnr} · Tap to view all"
+                                    else -> "Tap to view booking refs & ticket #"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("PNR", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        if (hasBookingDetails) {
+                            Icon(
+                                imageVector = if (showBookingDetails) {
+                                    androidx.compose.material.icons.Icons.Rounded.ExpandLess
+                                } else {
+                                    androidx.compose.material.icons.Icons.Rounded.ExpandMore
+                                },
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(visible = showBookingDetails && hasBookingDetails) {
+                        Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Spacer(modifier = Modifier.height(6.dp))
                             if (flight.pnr.isNotBlank()) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(11.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                CopyableDetailRow("Airline PNR", flight.pnr) { copyField("Airline PNR", flight.pnr) }
+                            }
+                            if (flight.agencyRef.isNotBlank() && !flight.agencyRef.equals(flight.pnr, ignoreCase = true)) {
+                                CopyableDetailRow("Agency / GDS Ref", flight.agencyRef) { copyField("Agency Ref", flight.agencyRef) }
+                            }
+                            if (flight.ticketNumber.isNotBlank()) {
+                                CopyableDetailRow("e-Ticket #", flight.ticketNumber) { copyField("e-Ticket #", flight.ticketNumber) }
+                            }
+                            if (flight.passengerName.isNotBlank()) {
+                                CopyableDetailRow("Passenger", flight.passengerName) { copyField("Passenger", flight.passengerName) }
                             }
                         }
-                        Text(
-                            text = flight.pnr.ifBlank { "—" },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
                     }
                 }
             }
@@ -475,5 +564,60 @@ private fun InfoTile(
                 maxLines = 1
             )
         }
+    }
+}
+
+@Composable
+private fun StatusMetaPill(
+    text: String,
+    bg: androidx.compose.ui.graphics.Color,
+    fg: androidx.compose.ui.graphics.Color
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = bg
+    ) {
+        Text(
+            text = text,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+    }
+}
+
+@Composable
+private fun CopyableDetailRow(
+    label: String,
+    value: String,
+    onCopy: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onCopy)
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(126.dp)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = Icons.Rounded.ContentCopy,
+            contentDescription = "Copy $label",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(14.dp)
+        )
     }
 }

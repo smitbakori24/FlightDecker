@@ -112,6 +112,12 @@ fun FlightEditorSheet(
     var baggageBelt by remember(editingFlight) { mutableStateOf(editingFlight?.baggageBelt ?: "") }
     var seat by remember(editingFlight) { mutableStateOf(editingFlight?.seat ?: "") }
     var pnr by remember(editingFlight) { mutableStateOf(editingFlight?.pnr ?: "") }
+    var agencyRef by remember(editingFlight) { mutableStateOf(editingFlight?.agencyRef ?: "") }
+    var ticketNumber by remember(editingFlight) { mutableStateOf(editingFlight?.ticketNumber ?: "") }
+    var passengerName by remember(editingFlight) { mutableStateOf(editingFlight?.passengerName ?: "") }
+    var baggageAllowance by remember(editingFlight) { mutableStateOf(editingFlight?.baggageAllowance ?: "") }
+    var cabinClass by remember(editingFlight) { mutableStateOf(editingFlight?.cabinClass ?: "") }
+    var bookingStatus by remember(editingFlight) { mutableStateOf(editingFlight?.bookingStatus ?: "") }
     var notes by remember(editingFlight) { mutableStateOf(editingFlight?.notes ?: "") }
     var status by remember(editingFlight) { mutableStateOf(editingFlight?.status ?: FlightStatus.ON_TIME) }
     var remind24h by remember(editingFlight) { mutableStateOf(editingFlight?.remindCheckIn24h ?: true) }
@@ -352,7 +358,7 @@ fun FlightEditorSheet(
                 OutlinedTextField(
                     value = pnr,
                     onValueChange = { pnr = it.uppercase() },
-                    label = { Text("PNR / Ref") },
+                    label = { Text("Airline PNR") },
                     placeholder = { Text("K7M2QP") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -368,6 +374,64 @@ fun FlightEditorSheet(
                     modifier = Modifier.weight(1f)
                 )
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = baggageAllowance,
+                    onValueChange = { baggageAllowance = it },
+                    label = { Text("Baggage") },
+                    placeholder = { Text("25K") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = cabinClass,
+                    onValueChange = { cabinClass = it },
+                    label = { Text("Cabin") },
+                    placeholder = { Text("Economy · V") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1.2f)
+                )
+                OutlinedTextField(
+                    value = bookingStatus,
+                    onValueChange = { bookingStatus = it.uppercase() },
+                    label = { Text("Ticket") },
+                    placeholder = { Text("CONFIRMED") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1.2f)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = agencyRef,
+                    onValueChange = { agencyRef = it.uppercase() },
+                    label = { Text("Agency Ref") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = ticketNumber,
+                    onValueChange = { ticketNumber = it },
+                    label = { Text("e-Ticket #") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1.3f)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = passengerName,
+                onValueChange = { passengerName = it },
+                label = { Text("Passenger Name") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -466,6 +530,12 @@ fun FlightEditorSheet(
                             baggageBelt = baggageBelt.trim(),
                             seat = seat.trim().uppercase(),
                             pnr = pnr.trim().uppercase(),
+                            agencyRef = agencyRef.trim().uppercase(),
+                            ticketNumber = ticketNumber.trim(),
+                            passengerName = passengerName.trim(),
+                            baggageAllowance = baggageAllowance.trim(),
+                            cabinClass = cabinClass.trim(),
+                            bookingStatus = bookingStatus.trim().uppercase(),
                             notes = notes.trim(),
                             status = status,
                             remindCheckIn24h = remind24h,

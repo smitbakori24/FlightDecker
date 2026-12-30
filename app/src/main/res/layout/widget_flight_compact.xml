@@ -38,7 +38,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:text="BOM → DXB"
-                android:textColor="#E8EAED"
+                android:textColor="#FFFFFF"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -66,7 +66,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="3:50 PM – 5:55 PM · T2 · Gate -"
-            android:textColor="#9AA0A6"
+            android:textColor="#FFFFFF"
             android:textSize="11sp" />
     </LinearLayout>
 

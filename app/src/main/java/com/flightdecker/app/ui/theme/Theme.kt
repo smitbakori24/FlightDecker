@@ -11,12 +11,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val StatusGreen = Color(0xFF059669)
-val StatusGreenBright = Color(0xFF10B981)
-val StatusAmber = Color(0xFFD97706)
-val StatusAmberBright = Color(0xFFF59E0B)
-val StatusRed = Color(0xFFDC2626)
-val StatusSky = Color(0xFF0284C7)
+val StatusGreen = Color(0xFF4ADE80)
+val StatusGreenBright = Color(0xFF4ADE80)
+val StatusAmber = Color(0xFFFBBF24)
+val StatusAmberBright = Color(0xFFFBBF24)
+val StatusRed = Color(0xFFF87171)
+val StatusSky = Color(0xFF38BDF8)
 val StatusSkyBright = Color(0xFF38BDF8)
 
 private val LightColorScheme = lightColorScheme(
@@ -49,28 +49,28 @@ private val LightColorScheme = lightColorScheme(
 private val DarkColorScheme = darkColorScheme(
     primary = Color(0xFF38BDF8),
     onPrimary = Color(0xFF082F49),
-    primaryContainer = Color(0xFF0C4A6E),
-    onPrimaryContainer = Color(0xFFE0F2FE),
-    secondary = Color(0xFF2DD4BF),
-    onSecondary = Color(0xFF042F2E),
-    secondaryContainer = Color(0xFF115E59),
-    onSecondaryContainer = Color(0xFFCCFBF1),
+    primaryContainer = Color(0xFF1E3A5F),
+    onPrimaryContainer = Color.White,
+    secondary = Color(0xFF4ADE80),
+    onSecondary = Color(0xFF052E16),
+    secondaryContainer = Color(0xFF14532D),
+    onSecondaryContainer = Color.White,
     tertiary = Color(0xFFFBBF24),
     onTertiary = Color(0xFF451A03),
     tertiaryContainer = Color(0xFF451A03),
-    onTertiaryContainer = Color(0xFFFDE68A),
-    background = Color(0xFF080E1A),
-    onBackground = Color(0xFFF1F5F9),
-    surface = Color(0xFF10192B),
-    onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF1A263D),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF334155),
-    outlineVariant = Color(0xFF1E293B),
+    onTertiaryContainer = Color.White,
+    background = Color(0xFF121316),
+    onBackground = Color.White,
+    surface = Color(0xFF202124),
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF2C2D30),
+    onSurfaceVariant = Color(0xFFF1F5F9),
+    outline = Color(0xFF5F6368),
+    outlineVariant = Color(0xFF3C4043),
     error = Color(0xFFF87171),
     onError = Color(0xFF450A0A),
     errorContainer = Color(0xFF7F1D1D),
-    onErrorContainer = Color(0xFFFECACA)
+    onErrorContainer = Color.White
 )
 
 private val FlightTypography = Typography(
@@ -118,7 +118,7 @@ private val FlightTypography = Typography(
 
 @Composable
 fun FlightDeckerTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme

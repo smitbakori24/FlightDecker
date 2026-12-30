@@ -46,6 +46,12 @@ class FlightDatabase private constructor(context: Context) :
                 $COL_BAGGAGE TEXT NOT NULL DEFAULT '',
                 $COL_SEAT TEXT NOT NULL DEFAULT '',
                 $COL_PNR TEXT NOT NULL DEFAULT '',
+                $COL_AGENCY_REF TEXT NOT NULL DEFAULT '',
+                $COL_TICKET_NUMBER TEXT NOT NULL DEFAULT '',
+                $COL_PASSENGER_NAME TEXT NOT NULL DEFAULT '',
+                $COL_BAGGAGE_ALLOWANCE TEXT NOT NULL DEFAULT '',
+                $COL_CABIN_CLASS TEXT NOT NULL DEFAULT '',
+                $COL_BOOKING_STATUS TEXT NOT NULL DEFAULT '',
                 $COL_NOTES TEXT NOT NULL DEFAULT '',
                 $COL_STATUS TEXT NOT NULL DEFAULT 'on_time',
                 $COL_REMIND_24H INTEGER NOT NULL DEFAULT 1,
@@ -61,9 +67,20 @@ class FlightDatabase private constructor(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < newVersion) {
-            db.execSQL("DROP TABLE IF EXISTS $TABLE_FLIGHTS")
-            onCreate(db)
+        if (oldVersion < 2) {
+            listOf(
+                COL_AGENCY_REF,
+                COL_TICKET_NUMBER,
+                COL_PASSENGER_NAME,
+                COL_BAGGAGE_ALLOWANCE,
+                COL_CABIN_CLASS,
+                COL_BOOKING_STATUS
+            ).forEach { col ->
+                try {
+                    db.execSQL("ALTER TABLE $TABLE_FLIGHTS ADD COLUMN $col TEXT NOT NULL DEFAULT ''")
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 
@@ -166,6 +183,12 @@ class FlightDatabase private constructor(context: Context) :
         put(COL_BAGGAGE, baggageBelt.trim())
         put(COL_SEAT, seat.trim().uppercase())
         put(COL_PNR, pnr.trim().uppercase())
+        put(COL_AGENCY_REF, agencyRef.trim().uppercase())
+        put(COL_TICKET_NUMBER, ticketNumber.trim())
+        put(COL_PASSENGER_NAME, passengerName.trim())
+        put(COL_BAGGAGE_ALLOWANCE, baggageAllowance.trim())
+        put(COL_CABIN_CLASS, cabinClass.trim())
+        put(COL_BOOKING_STATUS, bookingStatus.trim().uppercase())
         put(COL_NOTES, notes.trim())
         put(COL_STATUS, status.code)
         put(COL_REMIND_24H, if (remindCheckIn24h) 1 else 0)
@@ -197,6 +220,12 @@ class FlightDatabase private constructor(context: Context) :
         baggageBelt = getString(getColumnIndexOrThrow(COL_BAGGAGE)),
         seat = getString(getColumnIndexOrThrow(COL_SEAT)),
         pnr = getString(getColumnIndexOrThrow(COL_PNR)),
+        agencyRef = optString(COL_AGENCY_REF),
+        ticketNumber = optString(COL_TICKET_NUMBER),
+        passengerName = optString(COL_PASSENGER_NAME),
+        baggageAllowance = optString(COL_BAGGAGE_ALLOWANCE),
+        cabinClass = optString(COL_CABIN_CLASS),
+        bookingStatus = optString(COL_BOOKING_STATUS),
         notes = getString(getColumnIndexOrThrow(COL_NOTES)),
         status = FlightStatus.fromCode(getString(getColumnIndexOrThrow(COL_STATUS))),
         remindCheckIn24h = getInt(getColumnIndexOrThrow(COL_REMIND_24H)) == 1,
@@ -207,9 +236,14 @@ class FlightDatabase private constructor(context: Context) :
         updatedAtMillis = getLong(getColumnIndexOrThrow(COL_UPDATED_AT))
     )
 
+    private fun Cursor.optString(columnName: String): String {
+        val idx = getColumnIndex(columnName)
+        return if (idx >= 0 && !isNull(idx)) getString(idx) else ""
+    }
+
     companion object {
         private const val DATABASE_NAME = "flight_decker.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val TABLE_FLIGHTS = "flights"
 
         private const val COL_ID = "id"
@@ -232,6 +266,12 @@ class FlightDatabase private constructor(context: Context) :
         private const val COL_BAGGAGE = "baggage"
         private const val COL_SEAT = "seat"
         private const val COL_PNR = "pnr"
+        private const val COL_AGENCY_REF = "agency_ref"
+        private const val COL_TICKET_NUMBER = "ticket_number"
+        private const val COL_PASSENGER_NAME = "passenger_name"
+        private const val COL_BAGGAGE_ALLOWANCE = "baggage_allowance"
+        private const val COL_CABIN_CLASS = "cabin_class"
+        private const val COL_BOOKING_STATUS = "booking_status"
         private const val COL_NOTES = "notes"
         private const val COL_STATUS = "status"
         private const val COL_REMIND_24H = "remind_24h"

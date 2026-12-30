@@ -31,7 +31,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="No flights scheduled"
-            android:textColor="#E8EAED"
+            android:textColor="#FFFFFF"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -41,7 +41,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="Tap to add a flight in Flight Decker"
-            android:textColor="#9AA0A6"
+            android:textColor="#FFFFFF"
             android:textSize="12sp" />
     </LinearLayout>
 
@@ -72,7 +72,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="Air India AI 919"
-                    android:textColor="#F1F3F4"
+                    android:textColor="#FFFFFF"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -84,7 +84,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="Mumbai to Dubai"
-                    android:textColor="#9AA0A6"
+                    android:textColor="#FFFFFF"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -145,7 +145,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="3dp"
                     android:text="3h 35m"
-                    android:textColor="#9AA0A6"
+                    android:textColor="#FFFFFF"
                     android:textSize="11sp" />
 
                 <ProgressBar
@@ -177,7 +177,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Mumbai · Wed, 30 Dec"
-            android:textColor="#E8EAED"
+            android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -198,7 +198,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Scheduled departure"
-                    android:textColor="#9AA0A6"
+                    android:textColor="#FFFFFF"
                     android:textSize="10sp" />
 
                 <TextView
@@ -221,7 +221,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Terminal"
-                    android:textColor="#9AA0A6"
+                    android:textColor="#FFFFFF"
                     android:textSize="10sp" />
 
                 <TextView
@@ -229,7 +229,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="2"
-                    android:textColor="#F1F3F4"
+                    android:textColor="#FFFFFF"
                     android:textSize="18sp"
                     android:textStyle="normal" />
             </LinearLayout>
@@ -244,7 +244,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Gate"
-                    android:textColor="#9AA0A6"
+                    android:textColor="#FFFFFF"
                     android:textSize="10sp" />
 
                 <TextView
@@ -252,7 +252,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="-"
-                    android:textColor="#F1F3F4"
+                    android:textColor="#FFFFFF"
                     android:textSize="18sp"
                     android:textStyle="normal" />
             </LinearLayout>
@@ -267,7 +267,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Dubai · Wed, 30 Dec"
-            android:textColor="#E8EAED"
+            android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -288,7 +288,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Scheduled arrival"
-                    android:textColor="#9AA0A6"
+                    android:textColor="#FFFFFF"
                     android:textSize="10sp" />
 
                 <TextView
@@ -311,7 +311,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Terminal"
-                    android:textColor="#9AA0A6"
+                    android:textColor="#FFFFFF"
                     android:textSize="10sp" />
 
                 <TextView
@@ -319,7 +319,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="1"
-                    android:textColor="#F1F3F4"
+                    android:textColor="#FFFFFF"
                     android:textSize="18sp"
                     android:textStyle="normal" />
             </LinearLayout>
@@ -334,7 +334,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Gate"
-                    android:textColor="#9AA0A6"
+                    android:textColor="#FFFFFF"
                     android:textSize="10sp" />
 
                 <TextView
@@ -342,7 +342,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="-"
-                    android:textColor="#F1F3F4"
+                    android:textColor="#FFFFFF"
                     android:textSize="18sp"
                     android:textStyle="normal" />
             </LinearLayout>
@@ -371,7 +371,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Local airport times · Updated just now"
-                android:textColor="#9AA0A6"
+                android:textColor="#FFFFFF"
                 android:textSize="10sp" />
 
             <ImageButton

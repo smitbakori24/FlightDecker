@@ -172,6 +172,12 @@ object FlightTimeUtils {
             timeZone = TimeZone.getTimeZone("UTC")
         }.format(Date(utcMillis))
 
+    fun daysBetweenIsoDates(startIso: String, endIso: String): Int {
+        val start = parseIsoDateToCalendar(startIso)?.timeInMillis ?: return 0
+        val end = parseIsoDateToCalendar(endIso)?.timeInMillis ?: return 0
+        return ((end - start) / (24L * 3_600_000L)).toInt()
+    }
+
     private fun parseIsoDateToCalendar(isoDate: String): Calendar? {
         val parts = isoDate.trim().split("-")
         if (parts.size != 3) return null

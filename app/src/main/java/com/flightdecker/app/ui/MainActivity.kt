@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Flight
+import androidx.compose.material.icons.rounded.Hotel
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
@@ -98,16 +99,22 @@ import com.flightdecker.app.data.Flight
 import com.flightdecker.app.data.FlightApiProvider
 import com.flightdecker.app.data.FlightDatabase
 import com.flightdecker.app.data.FlightPreferences
+import com.flightdecker.app.data.HotelDatabase
+import com.flightdecker.app.data.HotelStay
 import com.flightdecker.app.network.FlightLookupResult
 import com.flightdecker.app.network.FlightStatusClient
 import com.flightdecker.app.ui.components.FlightCard
 import com.flightdecker.app.ui.components.FlightDetailSheet
 import com.flightdecker.app.ui.components.FlightEditorSheet
+import com.flightdecker.app.ui.components.GoogleHotelCard
 import com.flightdecker.app.ui.components.GoogleStyleFlightCard
+import com.flightdecker.app.ui.components.HotelDetailSheet
+import com.flightdecker.app.ui.components.HotelEditorSheet
 import com.flightdecker.app.ui.theme.FlightDeckerTheme
 import com.flightdecker.app.ui.theme.StatusAmber
 import com.flightdecker.app.ui.theme.StatusGreen
 import com.flightdecker.app.util.FlightTimeUtils
+import com.flightdecker.app.util.ParsedHotelResult
 import com.flightdecker.app.util.ParsedItineraryResult
 import com.flightdecker.app.util.TicketImportHelper
 import com.flightdecker.app.util.TicketImportOutcome
@@ -127,6 +134,7 @@ class MainActivity : ComponentActivity() {
             FlightDeckerTheme {
                 FlightDeckerRoot(
                     database = app.database,
+                    hotelDatabase = app.hotelDatabase,
                     preferences = app.preferences,
                     pendingImport = pendingImport,
                     onConsumeImport = { pendingImport = null }
@@ -160,6 +168,7 @@ class MainActivity : ComponentActivity() {
 
 private enum class DeckTab(val label: String) {
     BOARD("Flights"),
+    HOTELS("Hotels"),
     SEARCH("Live Search"),
     SETTINGS("Settings")
 }
@@ -168,6 +177,7 @@ private enum class DeckTab(val label: String) {
 @Composable
 private fun FlightDeckerRoot(
     database: FlightDatabase,
+    hotelDatabase: HotelDatabase,
     preferences: FlightPreferences,
     pendingImport: Pair<Uri, String>?,
     onConsumeImport: () -> Unit
@@ -176,6 +186,7 @@ private fun FlightDeckerRoot(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val allFlights by database.flights.collectAsState()
+    val allHotels by hotelDatabase.hotels.collectAsState()
 
     var currentTab by remember { mutableIntStateOf(0) }
     var boardSubTab by remember { mutableIntStateOf(0) }
@@ -194,8 +205,12 @@ private fun FlightDeckerRoot(
     var isRefreshingDetail by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
     var editingFlight by remember { mutableStateOf<Flight?>(null) }
+    var selectedHotel by remember { mutableStateOf<HotelStay?>(null) }
+    var showHotelEditor by remember { mutableStateOf(false) }
+    var editingHotel by remember { mutableStateOf<HotelStay?>(null) }
     var isImporting by remember { mutableStateOf(false) }
     var importedItinerary by remember { mutableStateOf<ParsedItineraryResult?>(null) }
+    var importedHotel by remember { mutableStateOf<ParsedHotelResult?>(null) }
 
     val handleImportUri: (Uri, String) -> Unit = { uri, mime ->
         isImporting = true
@@ -208,7 +223,8 @@ private fun FlightDeckerRoot(
             }
             isImporting = false
             when (outcome) {
-                is TicketImportOutcome.Success -> importedItinerary = outcome.itinerary
+                is TicketImportOutcome.SuccessFlight -> importedItinerary = outcome.itinerary
+                is TicketImportOutcome.SuccessHotel -> importedHotel = outcome.hotel
                 is TicketImportOutcome.Error -> snackbarHostState.showSnackbar(
                     outcome.message,
                     duration = SnackbarDuration.Long
@@ -284,26 +300,42 @@ private fun FlightDeckerRoot(
                 NavigationBarItem(
                     selected = currentTab == 1,
                     onClick = { currentTab = 1 },
-                    icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    label = { Text(DeckTab.SEARCH.label) }
+                    icon = { Icon(Icons.Rounded.Hotel, contentDescription = null) },
+                    label = { Text(DeckTab.HOTELS.label) }
                 )
                 NavigationBarItem(
                     selected = currentTab == 2,
                     onClick = { currentTab = 2 },
+                    icon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    label = { Text(DeckTab.SEARCH.label) }
+                )
+                NavigationBarItem(
+                    selected = currentTab == 3,
+                    onClick = { currentTab = 3 },
                     icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
                     label = { Text(DeckTab.SETTINGS.label) }
                 )
             }
         },
         floatingActionButton = {
-            if (currentTab == 0) {
-                ExtendedFloatingActionButton(
+            when (currentTab) {
+                0 -> ExtendedFloatingActionButton(
                     onClick = {
                         editingFlight = null
                         showEditor = true
                     },
                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                     text = { Text("Add Flight", fontWeight = FontWeight.SemiBold) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+                1 -> ExtendedFloatingActionButton(
+                    onClick = {
+                        editingHotel = null
+                        showHotelEditor = true
+                    },
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text("Add Hotel", fontWeight = FontWeight.SemiBold) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
@@ -351,13 +383,29 @@ private fun FlightDeckerRoot(
                     }
                 )
 
-                1 -> LiveSearchScreen(
+                1 -> HotelsBoardScreen(
+                    hotels = allHotels,
+                    todayIsoDate = todayIsoDate,
+                    onHotelClick = { selectedHotel = it },
+                    onAddHotelClick = {
+                        editingHotel = null
+                        showHotelEditor = true
+                    },
+                    onImportPdf = {
+                        pdfPickerLauncher.launch(arrayOf("application/pdf"))
+                    },
+                    onScanImage = {
+                        imagePickerLauncher.launch("image/*")
+                    }
+                )
+
+                2 -> LiveSearchScreen(
                     provider = apiProvider,
                     apiKey = apiKey,
                     todayIsoDate = todayIsoDate,
                     nowMillis = nowMillis,
                     use24HourClock = use24HourClock,
-                    onOpenSettings = { currentTab = 2 },
+                    onOpenSettings = { currentTab = 3 },
                     onSaveFlight = { flight ->
                         val saved = database.insert(flight)
                         FlightAlarmScheduler.scheduleForFlight(context, saved)
@@ -371,7 +419,7 @@ private fun FlightDeckerRoot(
                     }
                 )
 
-                2 -> SettingsScreen(
+                3 -> SettingsScreen(
                     apiProvider = apiProvider,
                     apiKey = apiKey,
                     use24HourClock = use24HourClock,
@@ -437,7 +485,7 @@ private fun FlightDeckerRoot(
             onRefreshLive = {
                 if (apiKey.isBlank()) {
                     selectedFlight = null
-                    currentTab = 2
+                    currentTab = 3
                     scope.launch {
                         snackbarHostState.showSnackbar("Add a free AirLabs or Aviationstack API key in Settings for live updates.")
                     }
@@ -529,6 +577,59 @@ private fun FlightDeckerRoot(
         )
     }
 
+    selectedHotel?.let { hotel ->
+        val matchingFlights = remember(allFlights, hotel) {
+            allFlights.filter { f ->
+                val cityMatches = hotel.city.isNotBlank() &&
+                    (f.destCity.equals(hotel.city, ignoreCase = true) ||
+                        f.originCity.equals(hotel.city, ignoreCase = true))
+                val dateMatches = hotel.overlapsDate(f.departureIsoDate()) ||
+                    f.departureIsoDate() == FlightTimeUtils.addDaysToIsoDate(hotel.checkInDateIso, -1) ||
+                    f.departureIsoDate() == hotel.checkOutDateIso
+                cityMatches && dateMatches
+            }.sortedBy { it.effectiveDepartureMillis }
+        }
+        HotelDetailSheet(
+            hotel = hotel,
+            relatedFlights = matchingFlights,
+            use24HourClock = use24HourClock,
+            onOpenFlight = { target ->
+                selectedHotel = null
+                selectedFlight = target
+                selectedBoardDate = target.departureIsoDate()
+                currentTab = 0
+            },
+            onEdit = {
+                editingHotel = hotel
+                selectedHotel = null
+                showHotelEditor = true
+            },
+            onDelete = {
+                hotelDatabase.delete(hotel.id)
+                selectedHotel = null
+                scope.launch { snackbarHostState.showSnackbar("Removed ${hotel.hotelName}") }
+            },
+            onDismiss = { selectedHotel = null }
+        )
+    }
+
+    if (showHotelEditor) {
+        HotelEditorSheet(
+            editingHotel = editingHotel,
+            onDismiss = {
+                showHotelEditor = false
+                editingHotel = null
+            },
+            onSave = { stay ->
+                val saved = if (stay.id == 0L) hotelDatabase.insert(stay) else hotelDatabase.update(stay)
+                showHotelEditor = false
+                editingHotel = null
+                currentTab = 1
+                scope.launch { snackbarHostState.showSnackbar("Saved ${saved.hotelName}") }
+            }
+        )
+    }
+
     if (isImporting) {
         androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
             Surface(
@@ -542,7 +643,127 @@ private fun FlightDeckerRoot(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
                     Spacer(modifier = Modifier.width(16.dp))
-                    Text("Reading flight ticket...", style = MaterialTheme.typography.titleMedium)
+                    Text("Reading ticket or hotel voucher...", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+
+    importedHotel?.let { result ->
+        ModalBottomSheet(
+            onDismissRequest = { importedHotel = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Imported ${result.sourceLabel}",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Extracted offline — review your hotel stay before saving.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "HOTEL",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                GoogleHotelCard(hotel = result.hotel, footerLabel = "Offline preview · ${result.sourceLabel}")
+
+                if (result.detectedFields.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        result.detectedFields.forEach { tag ->
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = StatusGreen.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "✓ $tag",
+                                    color = StatusGreen,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (result.warnings.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            result.warnings.forEach { note ->
+                                Text(
+                                    text = "• $note",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            editingHotel = result.hotel
+                            importedHotel = null
+                            showHotelEditor = true
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(50.dp)
+                    ) {
+                        Text("Edit Details")
+                    }
+                    Button(
+                        onClick = {
+                            val saved = hotelDatabase.insert(result.hotel)
+                            importedHotel = null
+                            currentTab = 1
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Saved ${saved.hotelName} to Hotels")
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1.4f).height(50.dp)
+                    ) {
+                        Text("Save Hotel", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -793,6 +1014,132 @@ private fun FlightDeckerRoot(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HotelsBoardScreen(
+    hotels: List<HotelStay>,
+    todayIsoDate: String,
+    onHotelClick: (HotelStay) -> Unit,
+    onAddHotelClick: () -> Unit,
+    onImportPdf: () -> Unit,
+    onScanImage: () -> Unit
+) {
+    val ordered = remember(hotels, todayIsoDate) {
+        val upcoming = hotels.filter { it.isUpcomingOrActive(todayIsoDate) }.sortedBy { it.checkInDateIso }
+        val past = hotels.filterNot { it.isUpcomingOrActive(todayIsoDate) }.sortedByDescending { it.checkOutDateIso }
+        upcoming + past
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Hotels",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = if (ordered.isNotEmpty()) {
+                        "${ordered.size} saved ${if (ordered.size == 1) "stay" else "stays"} · offline voucher details"
+                    } else {
+                        "Import any hotel voucher PDF or add manually"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // One-tap Import Hotel Voucher PDF / Scan Screenshot bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = onImportPdf,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).height(44.dp)
+            ) {
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Import PDF", fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = onScanImage,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).height(44.dp)
+            ) {
+                Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Scan Image", fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+
+        if (ordered.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                    modifier = Modifier.size(80.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Hotel,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Text("No hotel stays yet", style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Upload a hotel voucher PDF — Flight Decker auto-detects check-in, check-out, room, address, booking #, cancellation & price.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = onImportPdf, shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Import Voucher")
+                    }
+                    OutlinedButton(onClick = onAddHotelClick, shape = RoundedCornerShape(14.dp)) {
+                        Text("Add Manually")
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 92.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(ordered, key = { it.id }) { stay ->
+                    GoogleHotelCard(
+                        hotel = stay,
+                        onClick = { onHotelClick(stay) }
+                    )
                 }
             }
         }

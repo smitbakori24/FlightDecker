@@ -93,15 +93,27 @@ object FlightTicketParser {
         val normalized = rawText.replace('\u00A0', ' ').trim()
         if (normalized.length < 12) return null
 
-        // Grab booking-level PNR from the full document before trimming header/footer boilerplate
+        // Grab booking-level references from the full document before trimming header/footer boilerplate
         val sharedPnr = extractPnr(normalized)
+        val sharedAgencyRef = extractAgencyRef(normalized)
+        val sharedTicketNumber = extractTicketNumber(normalized)
+        val sharedPassengerName = extractPassengerName(normalized)
 
         // Isolate the actual itinerary section (skips agency address/issue date header & fare calculation footer)
         val body = isolateItineraryBody(normalized)
         val anchors = findFlightAnchors(body)
 
         val rawSegments = if (anchors.size >= 2) {
-            parseAnchoredSegments(body, anchors, sharedPnr, sourceLabel, nowMillis)
+            parseAnchoredSegments(
+                body = body,
+                anchors = anchors,
+                sharedPnr = sharedPnr,
+                sharedAgencyRef = sharedAgencyRef,
+                sharedTicketNumber = sharedTicketNumber,
+                sharedPassengerName = sharedPassengerName,
+                sourceLabel = sourceLabel,
+                nowMillis = nowMillis
+            )
         } else {
             emptyList()
         }
@@ -111,6 +123,9 @@ object FlightTicketParser {
                 chunkText = body,
                 forcedFlightNumber = anchors.firstOrNull()?.flightNumber,
                 fallbackPnr = sharedPnr,
+                fallbackAgencyRef = sharedAgencyRef,
+                fallbackTicketNumber = sharedTicketNumber,
+                fallbackPassengerName = sharedPassengerName,
                 fallbackDepDate = null,
                 sourceLabel = sourceLabel,
                 nowMillis = nowMillis
@@ -178,6 +193,9 @@ object FlightTicketParser {
         body: String,
         anchors: List<FlightAnchor>,
         sharedPnr: String,
+        sharedAgencyRef: String,
+        sharedTicketNumber: String,
+        sharedPassengerName: String,
         sourceLabel: String,
         nowMillis: Long
     ): List<ParsedTicketResult> {
@@ -211,6 +229,9 @@ object FlightTicketParser {
                 chunkText = chunkText,
                 forcedFlightNumber = anchor.flightNumber,
                 fallbackPnr = sharedPnr,
+                fallbackAgencyRef = sharedAgencyRef,
+                fallbackTicketNumber = sharedTicketNumber,
+                fallbackPassengerName = sharedPassengerName,
                 fallbackDepDate = lastKnownDate,
                 sourceLabel = sourceLabel,
                 nowMillis = nowMillis
@@ -391,6 +412,9 @@ object FlightTicketParser {
         chunkText: String,
         forcedFlightNumber: String?,
         fallbackPnr: String,
+        fallbackAgencyRef: String,
+        fallbackTicketNumber: String,
+        fallbackPassengerName: String,
         fallbackDepDate: ParsedDate?,
         sourceLabel: String,
         nowMillis: Long
@@ -506,6 +530,26 @@ object FlightTicketParser {
         val pnr = extractPnr(cleanedChunk).ifBlank { fallbackPnr }
         if (pnr.isNotBlank()) detected.add("PNR $pnr")
 
+        val agencyRef = extractAgencyRef(cleanedChunk).ifBlank { fallbackAgencyRef }
+        if (agencyRef.isNotBlank() && !agencyRef.equals(pnr, ignoreCase = true)) {
+            detected.add("Ref $agencyRef")
+        }
+
+        val ticketNumber = extractTicketNumber(cleanedChunk).ifBlank { fallbackTicketNumber }
+        if (ticketNumber.isNotBlank()) detected.add("e-Ticket")
+
+        val passengerName = extractPassengerName(cleanedChunk).ifBlank { fallbackPassengerName }
+        if (passengerName.isNotBlank()) detected.add("Passenger")
+
+        val baggageAllowance = extractBaggageAllowance(cleanedChunk)
+        if (baggageAllowance.isNotBlank()) detected.add("Baggage $baggageAllowance")
+
+        val cabinClass = extractCabinClass(cleanedChunk)
+        if (cabinClass.isNotBlank()) detected.add(cabinClass)
+
+        val bookingStatus = extractBookingStatus(cleanedChunk)
+        if (bookingStatus.isNotBlank()) detected.add(bookingStatus)
+
         val belt = extractBaggage(cleanedChunk)
         if (belt.isNotBlank()) detected.add("Belt $belt")
 
@@ -531,6 +575,12 @@ object FlightTicketParser {
             baggageBelt = belt,
             seat = seat,
             pnr = pnr,
+            agencyRef = agencyRef,
+            ticketNumber = ticketNumber,
+            passengerName = passengerName,
+            baggageAllowance = baggageAllowance,
+            cabinClass = cabinClass,
+            bookingStatus = bookingStatus,
             status = FlightStatus.SCHEDULED,
             notes = "Imported from $sourceLabel"
         )
@@ -742,7 +792,7 @@ object FlightTicketParser {
     }
 
     private fun extractPnr(text: String): String {
-        // Prefer Airline Reservation Code (often 6-char airline PNR like 5OWLJD) before generic Reservation Code / PNR
+        // Prefer Airline Reservation Code (often 6-char airline PNR like ABC123) before generic Reservation Code / PNR
         val orderedPatterns = listOf(
             """\bAIRLINE\s+RESERVATION\s+CODE[ \t:#\-\r\n]+([A-Z0-9]{5,8})\b""",
             """\b(?:PNR|BOOKING\s+(?:REF(?:ERENCE)?|ID|CODE)|RESERVATION\s+CODE|CONFIRMATION(?:\s+NO\.?)?|RECORD\s+LOCATOR)[ \t:#\-]+([A-Z0-9]{5,8})\b"""
@@ -762,6 +812,91 @@ object FlightTicketParser {
     private fun extractBaggage(text: String): String {
         val regex = Regex("""\b(?:BELT|CAROUSEL)[ \t:#\-]*([A-Z0-9]{1,4})\b""", RegexOption.IGNORE_CASE)
         return regex.find(text)?.groupValues?.get(1)?.uppercase(Locale.US).orEmpty()
+    }
+
+    private fun extractAgencyRef(text: String): String {
+        // Match agency/GDS reservation code while explicitly skipping "Airline Reservation Code"
+        val regex = Regex(
+            """(?<!AIRLINE\s)\b(?:RESERVATION\s+CODE|BOOKING\s+(?:REF(?:ERENCE)?|ID|CODE)|AGENCY\s+REF(?:ERENCE)?)[ \t:#\-]+([A-Z0-9]{5,10})\b""",
+            RegexOption.IGNORE_CASE
+        )
+        for (m in regex.findAll(text)) {
+            val candidate = m.groupValues[1].uppercase(Locale.US)
+            if (candidate !in pnrBlacklist && candidate.any { it.isLetter() }) {
+                return candidate
+            }
+        }
+        return ""
+    }
+
+    private fun extractTicketNumber(text: String): String {
+        val regex = Regex(
+            """\b(?:E[\-\s]?TICKET|TICKET)\s*(?:NUMBER|NO\.?|#)[ \t:#\-]*(\d{3}[\-\s]?\d{10}|\d{10,14})\b""",
+            RegexOption.IGNORE_CASE
+        )
+        return regex.find(text)?.groupValues?.get(1)?.replace(" ", "")?.trim().orEmpty()
+    }
+
+    private fun extractPassengerName(text: String): String {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val labelRegex = Regex("""^(?:Prepared\s+For|Passenger(?:\s+Name)?|Travell?er(?:\s+Name)?)[ \t:#\-]*(.*)$""", RegexOption.IGNORE_CASE)
+        for (i in lines.indices) {
+            val m = labelRegex.find(lines[i]) ?: continue
+            val inlineVal = m.groupValues[1].trim()
+            val candidate = if (inlineVal.length in 3..60 &&
+                !inlineVal.uppercase(Locale.US).startsWith("RESERVATION") &&
+                !inlineVal.uppercase(Locale.US).startsWith("TICKET")
+            ) {
+                inlineVal
+            } else if (i + 1 < lines.size) {
+                lines[i + 1].trim()
+            } else {
+                ""
+            }
+            val cleaned = candidate
+                .replace(Regex("""\s+(?:RESERVATION|TICKET|BOOKING|ISSUE|PNR|ADT|CHD|INF)\b.*$""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\s{2,}.*$"""), "")
+                .trim()
+            if (cleaned.length in 3..60 && cleaned.any { it.isLetter() } && !cleaned.contains("@") && cleaned.count { it.isDigit() } <= 1) {
+                return cleaned
+            }
+        }
+        return ""
+    }
+
+    private fun extractBaggageAllowance(text: String): String {
+        val patterns = listOf(
+            """\bBAGGAGE(?:\s+ALLOWANCE)?[ \t:#\-]+(\d{1,2}\s?(?:K|KG|KGS|LB|LBS|PC|PCS|PIECE|PIECES))\b""",
+            """\bCHECK[\-\s]?IN\s+BAGGAGE[ \t:#\-]+(\d{1,2}\s?(?:K|KG|KGS|PC|PCS))\b""",
+            """\bALLOWANCE[ \t:#\-]+(\d{1,2}\s?(?:K|KG|KGS|PC|PCS))\b"""
+        )
+        for (pat in patterns) {
+            Regex(pat, RegexOption.IGNORE_CASE).find(text)?.let { m ->
+                return m.groupValues[1].uppercase(Locale.US).replace(Regex("""\s+"""), " ").trim()
+            }
+        }
+        return ""
+    }
+
+    private fun extractCabinClass(text: String): String {
+        val regex = Regex(
+            """\b(?:CABIN|CLASS)[ \t:#\-]+(FIRST|BUSINESS|PREMIUM\s+ECONOMY|ECONOMY)(?:[ \t/\-\(]+([A-Z])\)?)?\b""",
+            RegexOption.IGNORE_CASE
+        )
+        val m = regex.find(text) ?: return ""
+        val cabinRaw = m.groupValues[1].trim().lowercase(Locale.US)
+            .split(Regex("""\s+"""))
+            .joinToString(" ") { w -> w.replaceFirstChar { it.uppercase(Locale.US) } }
+        val fareBucket = m.groupValues[2].trim().uppercase(Locale.US)
+        return if (fareBucket.isNotBlank()) "$cabinRaw · $fareBucket" else cabinRaw
+    }
+
+    private fun extractBookingStatus(text: String): String {
+        val regex = Regex(
+            """\bBOOKING\s+STATUS[ \t:#\-]+(CONFIRMED|WAITLISTED|ON\s+REQUEST|CANCELLED|CANCELED|TICKETED|PENDING)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        return regex.find(text)?.groupValues?.get(1)?.uppercase(Locale.US)?.trim().orEmpty()
     }
 
     private fun inferYear(monthZero: Int, day: Int, currentYear: Int, nowMillis: Long): Int {

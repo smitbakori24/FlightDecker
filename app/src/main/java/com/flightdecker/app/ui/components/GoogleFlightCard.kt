@@ -40,8 +40,8 @@ import com.flightdecker.app.widget.FlightWidgetHelper
 
 private val GoogleCardBg = Color(0xFF202124)
 private val GoogleCardBorder = Color(0xFF3C4043)
-private val GoogleTextPrimary = Color(0xFFF1F3F4)
-private val GoogleTextMuted = Color(0xFF9AA0A6)
+private val GoogleTextPrimary = Color.White
+private val GoogleTextMuted = Color(0xFFF1F5F9)
 private val GoogleGreen = Color(0xFF4ADE80)
 private val GoogleAmber = Color(0xFFFBBF24)
 private val GoogleBlue = Color(0xFF38BDF8)
@@ -240,13 +240,24 @@ fun GoogleStyleFlightCard(
                 }
             }
 
-            if (flight.seat.isNotBlank() || flight.pnr.isNotBlank() || flight.baggageBelt.isNotBlank()) {
+            if (flight.seat.isNotBlank() || flight.pnr.isNotBlank() || flight.baggageBelt.isNotBlank() ||
+                flight.baggageAllowance.isNotBlank() || flight.cabinClass.isNotBlank()
+            ) {
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (flight.baggageAllowance.isNotBlank()) {
+                        MetaPill("${flight.baggageAllowance} Bag")
+                    }
+                    if (flight.cabinClass.isNotBlank()) {
+                        MetaPill(flight.cabinClass)
+                    }
                     if (flight.seat.isNotBlank()) {
                         MetaPill("Seat ${flight.seat}")
                     }
-                    if (flight.pnr.isNotBlank()) {
+                    if (flight.pnr.isNotBlank() && flight.baggageAllowance.isBlank()) {
                         MetaPill("PNR ${flight.pnr}")
                     }
                     if (flight.baggageBelt.isNotBlank()) {
